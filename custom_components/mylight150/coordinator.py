@@ -30,6 +30,7 @@ from .const import (
     CONF_MONEY_POT_EVCHARGER,
     CONF_MONEY_POT_HEATPUMP,
     CONF_MONEY_POT_WATERHEATER,
+    CONF_OPTION_ENCORE,
     CONF_OPTION_EVCHARGER,
     CONF_OPTION_HEATPUMP,
     CONF_OPTION_MB,
@@ -97,11 +98,12 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._has_msb: bool = False  # MySmartBattery
         self._has_msc: bool = False  # MySmartCommunity
         self._has_msh: bool = False  # MySmartHeater
-        self._has_msp: bool = False  # MySmartPilot
         self._has_mbwe: bool = False  # MyBatteryWithEms
+        self._has_msp: bool = False  # MySmartPilot
         self._has_evcharger: bool = False  # EV Charger
         self._has_heatpump: bool = False  # Heat Pump
         self._has_waterheater: bool = False  # Water Heater
+        self._has_encore: bool = False  # Encore
 
         super().__init__(
             hass,
@@ -299,6 +301,9 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._has_msh = data.get("msh", None) != None
             # MySmartPilot
             self._has_msp = data.get("msp", None) != None
+            # Encore
+            self._has_encore = data.get("encore", None) != None
+            
         except (
             Mylight150AuthError,
             Mylight150ApiError,
@@ -352,6 +357,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             CONF_OPTION_EVCHARGER: self._has_evcharger,
             CONF_OPTION_HEATPUMP: self._has_heatpump,
             CONF_OPTION_WATERHEATER: self._has_waterheater,
+            CONF_OPTION_ENCORE: self._has_encore,
         }
 
     # Fetch data for MB virtual battery

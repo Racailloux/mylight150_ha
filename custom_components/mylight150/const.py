@@ -41,6 +41,7 @@ CONF_MONEY_POT = "money_pot"
 CONF_MONEY_POT_EVCHARGER = "money_pot_evcharger"
 CONF_MONEY_POT_HEATPUMP = "money_pot_heatpump"
 CONF_MONEY_POT_WATERHEATER = "money_pot_waterheater"
+CONF_OPTION_ENCORE = "option_encore"
 CONF_OPTION_EVCHARGER = "option_evcharger"
 CONF_OPTION_HEATPUMP = "option_heatpump"
 CONF_OPTION_MB = "option_mb"
@@ -98,6 +99,7 @@ __all__ = [
     "CONF_MONEY_POT_EVCHARGER",
     "CONF_MONEY_POT_HEATPUMP",
     "CONF_MONEY_POT_WATERHEATER",
+    "CONF_OPTION_ENCORE",
     "CONF_OPTION_EVCHARGER",
     "CONF_OPTION_HEATPUMP",
     "CONF_OPTION_MB",

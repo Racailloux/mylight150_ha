@@ -152,6 +152,7 @@
       "money_pot_waterheater": { "name": "Cagnottage du chauffe-eau" }
     },
     "binary_sensor": {
+      "option_encore": { "name": "Encore" },
       "option_evcharger": { "name": "Borne de recharge" },
       "option_heatpump": { "name": "Chaudière" },
       "option_mb": { "name": "MyBattery" },

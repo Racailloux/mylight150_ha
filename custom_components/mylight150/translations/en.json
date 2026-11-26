@@ -150,6 +150,7 @@
       "money_pot_waterheater": { "name": "Water heater money pot" }
     },
     "binary_sensor": {
+      "option_encore": { "name": "Encore" },
       "option_evcharger": { "name": "EV charger" },
       "option_heatpump": { "name": "Heat pump" },
       "option_mb": { "name": "MyBattery" },

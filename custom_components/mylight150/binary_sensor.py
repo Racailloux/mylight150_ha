@@ -13,6 +13,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import (
+    CONF_OPTION_ENCORE,
     CONF_OPTION_EVCHARGER,
     CONF_OPTION_HEATPUMP,
     CONF_OPTION_MB,
@@ -54,6 +55,11 @@ BINARY_SENSORS: tuple[BinarySensorEntityDescription, ...] = (
     BinarySensorEntityDescription(
         key=CONF_OPTION_WATERHEATER,
         translation_key=CONF_OPTION_WATERHEATER,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    BinarySensorEntityDescription(
+        key=CONF_OPTION_ENCORE,
+        translation_key=CONF_OPTION_ENCORE,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
 )
