@@ -303,7 +303,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._has_msp = data.get("msp", None) != None
             # Encore
             self._has_encore = data.get("encore", None) != None
-            
+
         except (
             Mylight150AuthError,
             Mylight150ApiError,
