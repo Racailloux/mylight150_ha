@@ -149,6 +149,17 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if parsed_data:
                     data.update(parsed_data)
 
+            # MyBattery data retrieval
+            if self._has_mb and not self._has_mbwe:
+                # Fetch virtual MyBattery data
+                parsed_data = await self._async_update_mb_vbattery_data()
+                if parsed_data:
+                    data.update(parsed_data)
+                # Fetch MyBattery energy data
+                parsed_data = await self._async_update_mb_energy_data()
+                if parsed_data:
+                    data.update(parsed_data)
+
             # MySmartBattery data retrieval
             if self._has_msb or self._has_mbwe:
                 # Fetch virtual MySmartBattery data
@@ -161,17 +172,6 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                     data.update(parsed_data)
                 # Fetch energy data
                 parsed_data = await self._async_update_msb_energy_data()
-                if parsed_data:
-                    data.update(parsed_data)
-
-            # MyBattery data retrieval
-            if self._has_mb and not self._has_mbwe:
-                # Fetch virtual MyBattery data
-                parsed_data = await self._async_update_mb_vbattery_data()
-                if parsed_data:
-                    data.update(parsed_data)
-                # Fetch MyBattery energy data
-                parsed_data = await self._async_update_mb_energy_data()
                 if parsed_data:
                     data.update(parsed_data)
 
@@ -233,9 +233,8 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_pricing_data(self) -> bool:
         """Fetch pricing type and schedule to update persistent data."""
         _LOGGER.debug("Updating pricing data...")
-        endpoint = "/v3/contract/energy-pricing"
         try:
-            pricing_data = await self._api.async_call_api(endpoint)
+            pricing_data = await self._api.async_call_api("/v3/contract/energy-pricing")
         except (
             Mylight150AuthError,
             Mylight150ApiError,
@@ -354,479 +353,6 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             CONF_OPTION_HEATPUMP: self._has_heatpump,
             CONF_OPTION_WATERHEATER: self._has_waterheater,
         }
-
-    # Fetch instant data for MSB live measures
-    async def _async_update_msb_measures_data(self) -> dict[str, Any]:
-        """Fetch instant powers (kW) data from /v3/measures endpoint."""
-        try:
-            data = await self._api.async_call_api("/v3/measures")
-
-            parsed: dict[str, Any] = {
-                "solar_production": _safe_get(
-                    data, "installation", "productionInKw", default=0.0
-                ),
-                "grid": _safe_get(data, "installation", "gridInKw", default=0.0)
-                - _safe_get(data, "installation", "injectionInKw", default=0.0),
-                "load": _safe_get(data, "installation", "consumptionInKw", default=0.0),
-            }
-
-            _LOGGER.debug("Data parsed for live home: %s", parsed)
-            return parsed
-
-        except (
-            Mylight150AuthError,
-            Mylight150ApiError,
-            RequestException,
-            JSONDecodeError,
-        ) as err:
-            _LOGGER.warning("Error while retrieving home data.")
-            _LOGGER.debug(f"Error while retrieving home data: {err}")
-        return {}
-
-    # Fetch instant data for MSB virtual battery
-    async def _async_update_msb_vbattery_data(self) -> dict[str, Any]:
-        """Fetch instant data from /v3/virtual-battery/state endpoint."""
-        try:
-            data = await self._api.async_call_api("/v3/virtual-battery/state")
-
-            parsed: dict[str, Any] = {
-                "msb_state": _safe_get(data, "status", "state", default="unknown"),
-                "msb_power": _safe_get(data, "status", "socEvolutionInkW", default=0),
-                "msb_autonomy": _safe_get(data, "status", "socInkWh", default=0),
-                "msb_capacity": _safe_get(data, "status", "capacity", default=0),
-                "msb_level": (
-                    _safe_get(data, "status", "socInkWh", default=0)
-                    / _safe_get(data, "status", "capacity", default=1)
-                    * 100.0
-                    if _safe_get(data, "status", "capacity")
-                    else 0.0
-                ),
-            }
-            if parsed.get("msb_state", "idle") == "charging":
-                parsed["msb_power"] = parsed.get("msb_power", 0.0) * -1
-
-            _LOGGER.debug("Data parsed for MySmartBattery virtual battery: %s", parsed)
-            return parsed
-
-        except (
-            Mylight150AuthError,
-            Mylight150ApiError,
-            RequestException,
-            JSONDecodeError,
-        ) as err:
-            _LOGGER.warning(
-                "Error while retrieving MySmartBattery virtual battery data."
-            )
-            _LOGGER.debug(
-                f"Error while retrieving MySmartBattery virtual battery data: {err}"
-            )
-        return {}
-
-    # Fetch instant data of all equipments (evCharger, waterHeater, heatPump)
-    async def _async_update_equipment_data(self) -> dict[str, Any]:
-        """Fetch equipment data from /v3/equipments endpoint."""
-        _LOGGER.debug("Fetching equipment data from API endpoint...")
-        try:
-            data = await self._api.async_call_api("/v3/equipments")
-            equipments = data.get("equipments", [])
-
-            # Initialize equipment data for all known types (evCharger, waterHeater, heatPump)
-            parsed: dict[str, Any] = {
-                EVCHARGER_STATE: "unavailable",
-                EVCHARGER_CHARGING_TYPE: "unavailable",
-                EVCHARGER_CHARGING_CONSUMPTION: None,
-                EVCHARGER_CHARGING_COST: None,
-                EVCHARGER_CHARGING_MONEYPOT: None,
-                "waterHeater_mode": "unavailable",
-                "heatPump_mode": "unavailable",
-            }
-
-            for equipment in equipments:
-                equipment_type = equipment.get("equipmentType")
-
-                # Vehicle charger specific data
-                if equipment_type and equipment_type == "evCharger":
-                    _LOGGER.debug("Processing evCharger equipment...")
-
-                    ev_data = _safe_get(equipment, "state", default="unavailable")
-                    parsed.update({EVCHARGER_STATE: ev_data})
-
-                    # EV charger is unplugged, no other charging data available
-                    if ev_data == "ready":
-                        parsed.update({EVCHARGER_CHARGING_TYPE: "unplugged"})
-                        parsed.update({EVCHARGER_CHARGING_CONSUMPTION: 0.0})
-                        parsed.update({EVCHARGER_CHARGING_COST: 0.0})
-                        parsed.update({EVCHARGER_CHARGING_MONEYPOT: 0.0})
-                    # EV charger is plugged, retrieve other charging data
-                    else:
-                        ev_data = _safe_get(
-                            equipment,
-                            "currentCharge",
-                            "type",
-                            default=None,
-                        )
-                        parsed.update({EVCHARGER_CHARGING_TYPE: ev_data})
-
-                        ev_data = _safe_get(
-                            equipment,
-                            "currentCharge",
-                            "consumption",
-                            "value",
-                            default=None,
-                        )
-                        parsed.update({EVCHARGER_CHARGING_CONSUMPTION: ev_data})
-
-                        ev_data = _safe_get(
-                            equipment,
-                            "currentCharge",
-                            "cost",
-                            default=None,
-                        )
-                        parsed.update({EVCHARGER_CHARGING_COST: ev_data})
-
-                        ev_data = _safe_get(
-                            equipment,
-                            "currentCharge",
-                            "moneyPot",
-                            default=None,
-                        )
-                        parsed.update({EVCHARGER_CHARGING_MONEYPOT: ev_data})
-
-                # Water heater and heat pump specific data
-                if equipment_type and (
-                    equipment_type == "waterHeater" or equipment_type == "heatPump"
-                ):
-                    _LOGGER.debug(f"Processing {equipment_type} equipment...")
-                    current_mode = equipment.get("currentMode")
-                    if current_mode:
-                        parsed.update({f"{equipment_type}_mode": current_mode})
-
-            _LOGGER.debug("Data parsed for equipments: %s", parsed)
-            return parsed
-
-        except (
-            Mylight150AuthError,
-            Mylight150ApiError,
-            RequestException,
-            JSONDecodeError,
-        ) as err:
-            _LOGGER.warning("Error while retrieving equipments.")
-            _LOGGER.debug(f"Error while retrieving equipments: {err}")
-            return {}
-
-    # Update money-pot data
-    async def _async_update_moneypot_data(self) -> dict[str, Any]:
-        """Fetch instant data from /v3/money-pot endpoint."""
-
-        try:
-            data = await self._api.async_call_api("/v3/money-pot")
-
-            parsed: dict[str, Any] = {
-                CONF_MONEY_POT: _safe_get(data, "profit", "totalProfit", default=0.0),
-                CONF_MONEY_POT_EVCHARGER: _safe_get(
-                    data, "profit", "evChargersTotalProfit", default=0.0
-                ),
-                CONF_MONEY_POT_HEATPUMP: _safe_get(
-                    data, "profit", "heatPumpsTotalProfit", default=0.0
-                ),
-                CONF_MONEY_POT_WATERHEATER: _safe_get(
-                    data, "profit", "waterHeatersTotalProfit", default=0.0
-                ),
-            }
-            _LOGGER.debug("Data parsed for money-pot: %s", parsed)
-            return parsed
-
-        except (
-            Mylight150AuthError,
-            Mylight150ApiError,
-            RequestException,
-            JSONDecodeError,
-        ) as err:
-            _LOGGER.warning("Error while retrieving money-pot data.")
-            _LOGGER.debug(f"Error while retrieving money-pot data: {err}")
-
-        return {}
-
-    # Fetch MySmartBattery energy data for consumption and production with persistency management
-    async def _async_update_msb_energy_data(self) -> dict[str, Any]:
-        """Return the energy totals to display."""
-        # Close the days that are finished and not yet counted
-        await self._async_close_pending_msb_energy_persistent()
-
-        # Retrieve current daily values
-        today_values = await self._async_get_msb_energy_day(dt_util.now().date()) or {}
-
-        total: dict[str, Any] = {}
-        for key in ENERGY_TOTAL_MSB_KEYS:
-            new_value = self._totals.get(key) + _safe_get(
-                today_values, key, default=0.0
-            )
-            # The API sometimes lowers a value: never display a decrease
-            last_known = (self.data or {}).get(key, 0.0) or 0.0
-            total[key] = max(new_value, last_known)
-
-        _LOGGER.debug(f"Total energies data retrieved: {total}")
-        return total
-
-    # Close the days that are finished and not yet counted in the MySmartBattery persistent counters
-    async def _async_close_pending_msb_energy_persistent(self) -> None:
-        """Add to the counters every finished day that is not counted yet."""
-        yesterday = dt_util.now().date() - timedelta(days=1)
-        last_closed = self._totals.last_closed_day_msb_energies
-
-        if last_closed is None:
-            # First run with this version, start from here
-            self._totals.last_closed_day_msb_energies = yesterday
-            await self._totals.async_save()
-            return
-
-        first = last_closed + timedelta(days=1)
-        oldest_allowed = yesterday - timedelta(days=MAX_CATCHUP_DAYS - 1)
-        if first < oldest_allowed:
-            _LOGGER.warning(
-                "Days from %s to %s will not be added (more than %s days missed).",
-                first,
-                oldest_allowed - timedelta(days=1),
-                MAX_CATCHUP_DAYS,
-            )
-            first = oldest_allowed
-
-        day = first
-        while day <= yesterday:
-            values = await self._async_get_msb_energy_day(day)
-            if values is None:
-                # Do not skip the day: nothing is counted, retry at next refresh
-                _LOGGER.warning("Energies of %s not available, will retry.", day)
-                return
-            self._totals.append_values(values, ENERGY_TOTAL_MSB_KEYS)
-            self._totals.last_closed_day_msb_energies = day
-            await self._totals.async_save()
-            _LOGGER.debug("Day %s added to the persistent counters: %s", day, values)
-            day += timedelta(days=1)
-
-    # Fetch MySmartBattery energy production and consumption data for a given date
-    async def _async_get_msb_energy_day(self, start: date) -> dict[str, float] | None:
-        """Production + consumption for a period, or None if either call failed."""
-        values: dict[str, Any] = {}
-        data = await self._async_get_msb_energy_production_days(start.isoformat())
-        if data:
-            values.update(data)
-            data = await self._async_get_msb_energy_consumption_days(start.isoformat())
-            if data:
-                values.update(data)
-        if values is None:
-            _LOGGER.warning("Energies of %s not available, will retry.", start)
-            return None
-        return values
-
-    # Fetch MySmartBattery energy production data for a given date and number of days
-    async def _async_get_msb_energy_production_days(
-        self, start_date: str, days_nr: int = 1
-    ) -> dict | None:
-        """Fetch production data from the requested date and number of days."""
-        endpoint = f"/v3/production?aggregation=Days&count={days_nr}&date={start_date}"
-
-        def _dest(breakdown: dict, type_name: str) -> float:
-            """Extract energy value from production destination list."""
-            for item in breakdown.get("destination", []):
-                if item.get("type") == type_name:
-                    return _safe_get(item, "measure", "energy", default=0.0)
-            return 0.0
-
-        try:
-            data = await self._api.async_call_api(endpoint)
-            breakdown = data.get("breakdown", {})
-
-            return {
-                CONF_ENERGY_PROD_FROM_SOLAR: breakdown.get("total", 0.0),
-                CONF_ENERGY_PROD_TO_MSB: _dest(breakdown, "virtualBattery"),
-                CONF_ENERGY_PROD_TO_GRID: _dest(breakdown, "injection"),
-            }
-
-        except (
-            Mylight150AuthError,
-            Mylight150ApiError,
-            RequestException,
-            JSONDecodeError,
-        ) as err:
-            _LOGGER.warning("Error while retrieving energy production data.")
-            _LOGGER.debug(f"Error while retrieving energy production data: {err}")
-            return None
-
-    # Fetch MySmartBattery energy consumption data for a given date and number of days
-    async def _async_get_msb_energy_consumption_days(
-        self, start_date: str, days_nr: int = 1
-    ) -> dict | None:
-        """Fetch consumption data from the requested date and number of days."""
-        endpoint = f"/v3/consumption?aggregation=Days&count={days_nr}&date={start_date}"
-
-        def _src(breakdown: dict, type_name: str) -> float:
-            """Extract energy value from consumption sources list."""
-            for item in _safe_get(breakdown, "sources", "energies", default=[]):
-                if item.get("type") == type_name:
-                    return _safe_get(item, "measure", "energy", default=0.0)
-            return 0.0
-
-        try:
-            data = await self._api.async_call_api(endpoint)
-            breakdown = data.get("breakdown", {})
-
-            return {
-                CONF_ENERGY_CONSUMPTION: _safe_get(
-                    breakdown, "total", "energy", default=0.0
-                ),
-                CONF_ENERGY_CONSO_FROM_SOLAR: _src(breakdown, "selfConsumption"),
-                CONF_ENERGY_CONSO_FROM_MSB: _src(breakdown, "virtualBattery"),
-                CONF_ENERGY_CONSO_FROM_GRID: _src(breakdown, "grid"),
-            }
-
-        except (
-            Mylight150AuthError,
-            Mylight150ApiError,
-            RequestException,
-            JSONDecodeError,
-        ) as err:
-            _LOGGER.warning("Error while retrieving energy consumption data.")
-            _LOGGER.debug(f"Error while retrieving energy consumption data: {err}")
-            return None
-
-    # Fetch MySmartBattery energy production data for a given month of year
-    async def _async_get_msb_energy_production_month(
-        self, year: int, month: int
-    ) -> dict | None:
-        """Fetch production data from the requested month."""
-        endpoint = f"/v3/production?aggregation=Month&date={year}-{month}-01"
-
-        def _dest(breakdown: dict, type_name: str) -> float:
-            """Extract energy value from production destination list."""
-            for item in _safe_get(breakdown, "destination", default=[]):
-                if item.get("type") == type_name:
-                    return _safe_get(item, "measure", "energy", default=0.0)
-            return 0.0
-
-        try:
-            data = await self._api.async_call_api(endpoint)
-            breakdown = data.get("breakdown", {})
-
-            return {
-                CONF_ENERGY_PROD_FROM_SOLAR: _safe_get(breakdown, "total", default=0.0),
-                CONF_ENERGY_PROD_TO_MSB: _dest(breakdown, "virtualBattery"),
-                CONF_ENERGY_PROD_TO_GRID: _dest(breakdown, "injection"),
-            }
-
-        except (
-            Mylight150AuthError,
-            Mylight150ApiError,
-            RequestException,
-            JSONDecodeError,
-        ) as err:
-            _LOGGER.warning("Error while retrieving energy production data.")
-            _LOGGER.debug(f"Error while retrieving energy production data: {err}")
-            return None
-
-    # Fetch MySmartBattery energy consumption data for a given month of year
-    async def _async_get_msb_energy_consumption_month(
-        self, year: int, month: int
-    ) -> dict | None:
-        """Fetch consumption data from the requested month."""
-        endpoint = f"/v3/consumption?aggregation=Month&date={year}-{month}-01"
-
-        def _src(breakdown: dict, type_name: str) -> float:
-            """Extract energy value from consumption sources list."""
-            for item in _safe_get(breakdown, "sources", "energies", default=[]):
-                if item.get("type") == type_name:
-                    return _safe_get(item, "measure", "energy", default=0.0)
-            return 0.0
-
-        try:
-            data = await self._api.async_call_api(endpoint)
-            breakdown = data.get("breakdown", {})
-
-            return {
-                CONF_ENERGY_CONSUMPTION: _safe_get(
-                    breakdown, "total", "energy", default=0.0
-                ),
-                CONF_ENERGY_CONSO_FROM_SOLAR: _src(breakdown, "selfConsumption"),
-                CONF_ENERGY_CONSO_FROM_MSB: _src(breakdown, "virtualBattery"),
-                CONF_ENERGY_CONSO_FROM_GRID: _src(breakdown, "grid"),
-            }
-
-        except (
-            Mylight150AuthError,
-            Mylight150ApiError,
-            RequestException,
-            JSONDecodeError,
-        ) as err:
-            _LOGGER.warning("Error while retrieving energy consumption data.")
-            _LOGGER.debug(f"Error while retrieving energy consumption data: {err}")
-            return None
-
-    # Fetch MySmartBattery energy production data for a given year
-    async def _async_get_msb_energy_production_year(self, year: int) -> dict | None:
-        """Fetch production data from the requested year."""
-        endpoint = f"/v3/production?aggregation=Year&count=1&date={year}-01-01"
-
-        def _dest(breakdown: dict, type_name: str) -> float:
-            """Extract energy value from production destination list."""
-            for item in _safe_get(breakdown, "destination", []):
-                if item.get("type") == type_name:
-                    return _safe_get(item, "measure", "energy", default=0.0)
-            return 0.0
-
-        try:
-            data = await self._api.async_call_api(endpoint)
-            breakdown = data.get("breakdown", {})
-
-            return {
-                CONF_ENERGY_PROD_FROM_SOLAR: _safe_get(breakdown, "total", default=0.0),
-                CONF_ENERGY_PROD_TO_MSB: _dest(breakdown, "virtualBattery"),
-                CONF_ENERGY_PROD_TO_GRID: _dest(breakdown, "injection"),
-            }
-
-        except (
-            Mylight150AuthError,
-            Mylight150ApiError,
-            RequestException,
-            JSONDecodeError,
-        ) as err:
-            _LOGGER.warning("Error while retrieving energy production data.")
-            _LOGGER.debug(f"Error while retrieving energy production data: {err}")
-            return None
-
-    # Fetch MySmartBattery energy consumption data for a given year
-    async def _async_get_msb_energy_consumption_year(self, year: int) -> dict | None:
-        """Fetch consumption data from the requested year."""
-        endpoint = f"/v3/consumption?aggregation=Year&count=1&date={year}-01-01"
-
-        def _src(breakdown: dict, type_name: str) -> float:
-            """Extract energy value from consumption sources list."""
-            for item in _safe_get(breakdown, "sources", "energies", default=[]):
-                if item.get("type") == type_name:
-                    return _safe_get(item, "measure", "energy", default=0.0)
-            return 0.0
-
-        try:
-            data = await self._api.async_call_api(endpoint)
-            breakdown = data.get("breakdown", {})
-
-            return {
-                CONF_ENERGY_CONSUMPTION: _safe_get(
-                    breakdown, "total", "energy", default=0.0
-                ),
-                CONF_ENERGY_CONSO_FROM_SOLAR: _src(breakdown, "selfConsumption"),
-                CONF_ENERGY_CONSO_FROM_MSB: _src(breakdown, "virtualBattery"),
-                CONF_ENERGY_CONSO_FROM_GRID: _src(breakdown, "grid"),
-            }
-
-        except (
-            Mylight150AuthError,
-            Mylight150ApiError,
-            RequestException,
-            JSONDecodeError,
-        ) as err:
-            _LOGGER.warning("Error while retrieving energy consumption data.")
-            _LOGGER.debug(f"Error while retrieving energy consumption data: {err}")
-            return None
 
     # Fetch data for MB virtual battery
     async def _async_update_mb_vbattery_data(self) -> dict[str, Any]:
@@ -980,6 +506,341 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug(
                 f"Error while retrieving MyBattery virtual battery data: {err}"
             )
+        return {}
+
+    # Fetch instant data for MSB live measures
+    async def _async_update_msb_measures_data(self) -> dict[str, Any]:
+        """Fetch instant powers (kW) data from /v3/measures endpoint."""
+        try:
+            data = await self._api.async_call_api("/v3/measures")
+
+            parsed: dict[str, Any] = {
+                "solar_production": _safe_get(
+                    data, "installation", "productionInKw", default=0.0
+                ),
+                "grid": _safe_get(data, "installation", "gridInKw", default=0.0)
+                - _safe_get(data, "installation", "injectionInKw", default=0.0),
+                "load": _safe_get(data, "installation", "consumptionInKw", default=0.0),
+            }
+
+            _LOGGER.debug("Data parsed for live home: %s", parsed)
+            return parsed
+
+        except (
+            Mylight150AuthError,
+            Mylight150ApiError,
+            RequestException,
+            JSONDecodeError,
+        ) as err:
+            _LOGGER.warning("Error while retrieving home data.")
+            _LOGGER.debug(f"Error while retrieving home data: {err}")
+        return {}
+
+    # Fetch instant data for MSB virtual battery
+    async def _async_update_msb_vbattery_data(self) -> dict[str, Any]:
+        """Fetch instant data from /v3/virtual-battery/state endpoint."""
+        try:
+            data = await self._api.async_call_api("/v3/virtual-battery/state")
+
+            parsed: dict[str, Any] = {
+                "msb_state": _safe_get(data, "status", "state", default="unknown"),
+                "msb_power": _safe_get(data, "status", "socEvolutionInkW", default=0),
+                "msb_autonomy": _safe_get(data, "status", "socInkWh", default=0),
+                "msb_capacity": _safe_get(data, "status", "capacity", default=0),
+                "msb_level": (
+                    _safe_get(data, "status", "socInkWh", default=0)
+                    / _safe_get(data, "status", "capacity", default=1)
+                    * 100.0
+                    if _safe_get(data, "status", "capacity")
+                    else 0.0
+                ),
+            }
+            if parsed.get("msb_state", "idle") == "charging":
+                parsed["msb_power"] = parsed.get("msb_power", 0.0) * -1
+
+            _LOGGER.debug("Data parsed for MySmartBattery virtual battery: %s", parsed)
+            return parsed
+
+        except (
+            Mylight150AuthError,
+            Mylight150ApiError,
+            RequestException,
+            JSONDecodeError,
+        ) as err:
+            _LOGGER.warning(
+                "Error while retrieving MySmartBattery virtual battery data."
+            )
+            _LOGGER.debug(
+                f"Error while retrieving MySmartBattery virtual battery data: {err}"
+            )
+        return {}
+
+    # Fetch MySmartBattery energy data for consumption and production with persistency management
+    async def _async_update_msb_energy_data(self) -> dict[str, Any]:
+        """Return the energy totals to display."""
+        # Close the days that are finished and not yet counted
+        await self._async_close_pending_msb_energy_persistent()
+
+        # Retrieve current daily values
+        today_values = await self._async_get_msb_energy_day(dt_util.now().date()) or {}
+
+        total: dict[str, Any] = {}
+        for key in ENERGY_TOTAL_MSB_KEYS:
+            new_value = self._totals.get(key) + _safe_get(
+                today_values, key, default=0.0
+            )
+            # The API sometimes lowers a value: never display a decrease
+            last_known = (self.data or {}).get(key, 0.0) or 0.0
+            total[key] = max(new_value, last_known)
+
+        _LOGGER.debug(f"Total energies data retrieved: {total}")
+        return total
+
+    # Close the days that are finished and not yet counted in the MySmartBattery persistent counters
+    async def _async_close_pending_msb_energy_persistent(self) -> None:
+        """Add to the counters every finished day that is not counted yet."""
+        yesterday = dt_util.now().date() - timedelta(days=1)
+        last_closed = self._totals.last_closed_day_msb_energies
+
+        if last_closed is None:
+            # First run with this version, start from here
+            self._totals.last_closed_day_msb_energies = yesterday
+            await self._totals.async_save()
+            return
+
+        first = last_closed + timedelta(days=1)
+        oldest_allowed = yesterday - timedelta(days=MAX_CATCHUP_DAYS - 1)
+        if first < oldest_allowed:
+            _LOGGER.warning(
+                "Days from %s to %s will not be added (more than %s days missed).",
+                first,
+                oldest_allowed - timedelta(days=1),
+                MAX_CATCHUP_DAYS,
+            )
+            first = oldest_allowed
+
+        day = first
+        while day <= yesterday:
+            values = await self._async_get_msb_energy_day(day)
+            if values is None:
+                # Do not skip the day: nothing is counted, retry at next refresh
+                _LOGGER.warning("Energies of %s not available, will retry.", day)
+                return
+            self._totals.append_values(values, ENERGY_TOTAL_MSB_KEYS)
+            self._totals.last_closed_day_msb_energies = day
+            await self._totals.async_save()
+            _LOGGER.debug("Day %s added to the persistent counters: %s", day, values)
+            day += timedelta(days=1)
+
+    # Fetch MySmartBattery energy production and consumption data for a given date
+    async def _async_get_msb_energy_day(self, start: date) -> dict[str, float] | None:
+        """Production + consumption for a period, or None if either call failed."""
+        values: dict[str, Any] = {}
+        data = await self._async_get_msb_energy_production_days(start.isoformat())
+        if data:
+            values.update(data)
+            data = await self._async_get_msb_energy_consumption_days(start.isoformat())
+            if data:
+                values.update(data)
+        if values is None:
+            _LOGGER.warning("Energies of %s not available, will retry.", start)
+            return None
+        return values
+
+    # Fetch MySmartBattery energy production data for a given date and number of days
+    async def _async_get_msb_energy_production_days(
+        self, start_date: str, days_nr: int = 1
+    ) -> dict | None:
+        """Fetch production data from the requested date and number of days."""
+        endpoint = f"/v3/production?aggregation=Days&count={days_nr}&date={start_date}"
+
+        def _dest(breakdown: dict, type_name: str) -> float:
+            """Extract energy value from production destination list."""
+            for item in breakdown.get("destination", []):
+                if item.get("type") == type_name:
+                    return _safe_get(item, "measure", "energy", default=0.0)
+            return 0.0
+
+        try:
+            data = await self._api.async_call_api(endpoint)
+            breakdown = data.get("breakdown", {})
+
+            return {
+                CONF_ENERGY_PROD_FROM_SOLAR: breakdown.get("total", 0.0),
+                CONF_ENERGY_PROD_TO_MSB: _dest(breakdown, "virtualBattery"),
+                CONF_ENERGY_PROD_TO_GRID: _dest(breakdown, "injection"),
+            }
+
+        except (
+            Mylight150AuthError,
+            Mylight150ApiError,
+            RequestException,
+            JSONDecodeError,
+        ) as err:
+            _LOGGER.warning("Error while retrieving energy production data.")
+            _LOGGER.debug(f"Error while retrieving energy production data: {err}")
+            return None
+
+    # Fetch MySmartBattery energy consumption data for a given date and number of days
+    async def _async_get_msb_energy_consumption_days(
+        self, start_date: str, days_nr: int = 1
+    ) -> dict | None:
+        """Fetch consumption data from the requested date and number of days."""
+        endpoint = f"/v3/consumption?aggregation=Days&count={days_nr}&date={start_date}"
+
+        def _src(breakdown: dict, type_name: str) -> float:
+            """Extract energy value from consumption sources list."""
+            for item in _safe_get(breakdown, "sources", "energies", default=[]):
+                if item.get("type") == type_name:
+                    return _safe_get(item, "measure", "energy", default=0.0)
+            return 0.0
+
+        try:
+            data = await self._api.async_call_api(endpoint)
+            breakdown = data.get("breakdown", {})
+
+            return {
+                CONF_ENERGY_CONSUMPTION: _safe_get(
+                    breakdown, "total", "energy", default=0.0
+                ),
+                CONF_ENERGY_CONSO_FROM_SOLAR: _src(breakdown, "selfConsumption"),
+                CONF_ENERGY_CONSO_FROM_MSB: _src(breakdown, "virtualBattery"),
+                CONF_ENERGY_CONSO_FROM_GRID: _src(breakdown, "grid"),
+            }
+
+        except (
+            Mylight150AuthError,
+            Mylight150ApiError,
+            RequestException,
+            JSONDecodeError,
+        ) as err:
+            _LOGGER.warning("Error while retrieving energy consumption data.")
+            _LOGGER.debug(f"Error while retrieving energy consumption data: {err}")
+            return None
+
+    # Fetch instant data of all equipments (evCharger, waterHeater, heatPump)
+    async def _async_update_equipment_data(self) -> dict[str, Any]:
+        """Fetch equipment data from /v3/equipments endpoint."""
+        _LOGGER.debug("Fetching equipment data from API endpoint...")
+        try:
+            data = await self._api.async_call_api("/v3/equipments")
+            equipments = data.get("equipments", [])
+
+            # Initialize equipment data for all known types (evCharger, waterHeater, heatPump)
+            parsed: dict[str, Any] = {
+                EVCHARGER_STATE: "unavailable",
+                EVCHARGER_CHARGING_TYPE: "unavailable",
+                EVCHARGER_CHARGING_CONSUMPTION: None,
+                EVCHARGER_CHARGING_COST: None,
+                EVCHARGER_CHARGING_MONEYPOT: None,
+                "waterHeater_mode": "unavailable",
+                "heatPump_mode": "unavailable",
+            }
+
+            for equipment in equipments:
+                equipment_type = equipment.get("equipmentType")
+
+                # Vehicle charger specific data
+                if equipment_type and equipment_type == "evCharger":
+                    _LOGGER.debug("Processing evCharger equipment...")
+
+                    ev_data = _safe_get(equipment, "state", default="unavailable")
+                    parsed.update({EVCHARGER_STATE: ev_data})
+
+                    # EV charger is unplugged, no other charging data available
+                    if ev_data == "ready":
+                        parsed.update({EVCHARGER_CHARGING_TYPE: "unplugged"})
+                        parsed.update({EVCHARGER_CHARGING_CONSUMPTION: 0.0})
+                        parsed.update({EVCHARGER_CHARGING_COST: 0.0})
+                        parsed.update({EVCHARGER_CHARGING_MONEYPOT: 0.0})
+                    # EV charger is plugged, retrieve other charging data
+                    else:
+                        ev_data = _safe_get(
+                            equipment,
+                            "currentCharge",
+                            "type",
+                            default=None,
+                        )
+                        parsed.update({EVCHARGER_CHARGING_TYPE: ev_data})
+
+                        ev_data = _safe_get(
+                            equipment,
+                            "currentCharge",
+                            "consumption",
+                            "value",
+                            default=None,
+                        )
+                        parsed.update({EVCHARGER_CHARGING_CONSUMPTION: ev_data})
+
+                        ev_data = _safe_get(
+                            equipment,
+                            "currentCharge",
+                            "cost",
+                            default=None,
+                        )
+                        parsed.update({EVCHARGER_CHARGING_COST: ev_data})
+
+                        ev_data = _safe_get(
+                            equipment,
+                            "currentCharge",
+                            "moneyPot",
+                            default=None,
+                        )
+                        parsed.update({EVCHARGER_CHARGING_MONEYPOT: ev_data})
+
+                # Water heater and heat pump specific data
+                if equipment_type and (
+                    equipment_type == "waterHeater" or equipment_type == "heatPump"
+                ):
+                    _LOGGER.debug(f"Processing {equipment_type} equipment...")
+                    current_mode = equipment.get("currentMode")
+                    if current_mode:
+                        parsed.update({f"{equipment_type}_mode": current_mode})
+
+            _LOGGER.debug("Data parsed for equipments: %s", parsed)
+            return parsed
+
+        except (
+            Mylight150AuthError,
+            Mylight150ApiError,
+            RequestException,
+            JSONDecodeError,
+        ) as err:
+            _LOGGER.warning("Error while retrieving equipments.")
+            _LOGGER.debug(f"Error while retrieving equipments: {err}")
+            return {}
+
+    # Update money-pot data
+    async def _async_update_moneypot_data(self) -> dict[str, Any]:
+        """Fetch instant data from /v3/money-pot endpoint."""
+
+        try:
+            data = await self._api.async_call_api("/v3/money-pot")
+
+            parsed: dict[str, Any] = {
+                CONF_MONEY_POT: _safe_get(data, "profit", "totalProfit", default=0.0),
+                CONF_MONEY_POT_EVCHARGER: _safe_get(
+                    data, "profit", "evChargersTotalProfit", default=0.0
+                ),
+                CONF_MONEY_POT_HEATPUMP: _safe_get(
+                    data, "profit", "heatPumpsTotalProfit", default=0.0
+                ),
+                CONF_MONEY_POT_WATERHEATER: _safe_get(
+                    data, "profit", "waterHeatersTotalProfit", default=0.0
+                ),
+            }
+            _LOGGER.debug("Data parsed for money-pot: %s", parsed)
+            return parsed
+
+        except (
+            Mylight150AuthError,
+            Mylight150ApiError,
+            RequestException,
+            JSONDecodeError,
+        ) as err:
+            _LOGGER.warning("Error while retrieving money-pot data.")
+            _LOGGER.debug(f"Error while retrieving money-pot data: {err}")
+
         return {}
 
 
