@@ -40,6 +40,7 @@ from .const import (
     CONF_OPTION_MBWE,
     CONF_OPTION_MSB,
     CONF_OPTION_MSP,
+    CONF_OPTION_SUNFLEX,
     CONF_OPTION_WATERHEATER,
     CONF_PRICING_TYPE,
     DEFAULT_PRICING_TYPE,
@@ -100,16 +101,17 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Long term persistency: cumulative counters + closed periods bookkeeping
         self._totals = PersistentTotals(hass)
         self.hphc_schedule: list[dict] = []
+        self._has_encore: bool = False  # Encore
+        self._has_evcharger: bool = False  # EV Charger
+        self._has_heatpump: bool = False  # Heat Pump
         self._has_mb: bool = False  # MyBattery
+        self._has_mbwe: bool = False  # MyBatteryWithEms
         self._has_msb: bool = False  # MySmartBattery
         self._has_msc: bool = False  # MySmartCommunity
         self._has_msh: bool = False  # MySmartHeater
-        self._has_mbwe: bool = False  # MyBatteryWithEms
         self._has_msp: bool = False  # MySmartPilot
-        self._has_evcharger: bool = False  # EV Charger
-        self._has_heatpump: bool = False  # Heat Pump
         self._has_waterheater: bool = False  # Water Heater
-        self._has_encore: bool = False  # Encore
+        self._has_sunflex: bool = False  # Sunflex
 
         super().__init__(
             hass,
@@ -309,6 +311,8 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._has_msp = data.get("msp", None) != None
             # Encore
             self._has_encore = data.get("encore", None) != None
+            # Sunflex
+            self._has_sunflex = data.get("sunflex", None) != None
 
         except (
             Mylight150AuthError,
@@ -356,14 +360,15 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
     # Update options sensors to maintain their state in the coordinator data
     async def _async_update_options_sensors(self) -> dict[str, Any]:
         return {
+            CONF_OPTION_ENCORE: self._has_encore,
+            CONF_OPTION_EVCHARGER: self._has_evcharger,
+            CONF_OPTION_HEATPUMP: self._has_heatpump,
             CONF_OPTION_MB: self._has_mb or self._has_mbwe,
             CONF_OPTION_MBWE: self._has_mbwe,
             CONF_OPTION_MSB: self._has_msb,
             CONF_OPTION_MSP: self._has_msp,
-            CONF_OPTION_EVCHARGER: self._has_evcharger,
-            CONF_OPTION_HEATPUMP: self._has_heatpump,
+            CONF_OPTION_SUNFLEX: self._has_sunflex,
             CONF_OPTION_WATERHEATER: self._has_waterheater,
-            CONF_OPTION_ENCORE: self._has_encore,
         }
 
     # Fetch data for MB virtual battery

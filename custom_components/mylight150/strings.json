@@ -159,6 +159,7 @@
       "option_mb": { "name": "MyBattery" },
       "option_msb": { "name": "MySmartBattery" },
       "option_msp": { "name": "MySmartPilot" },
+      "option_sunflex": { "name": "Sunflex" },
       "option_waterheater": { "name": "Water heater" }
     }
   }

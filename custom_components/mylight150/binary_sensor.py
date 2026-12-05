@@ -19,6 +19,7 @@ from .const import (
     CONF_OPTION_MB,
     CONF_OPTION_MSB,
     CONF_OPTION_MSP,
+    CONF_OPTION_SUNFLEX,
     CONF_OPTION_WATERHEATER,
     DOMAIN,
 )
@@ -27,6 +28,21 @@ from .entity import build_device_info
 
 # List all binary sensors
 BINARY_SENSORS: tuple[BinarySensorEntityDescription, ...] = (
+    BinarySensorEntityDescription(
+        key=CONF_OPTION_ENCORE,
+        translation_key=CONF_OPTION_ENCORE,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    BinarySensorEntityDescription(
+        key=CONF_OPTION_EVCHARGER,
+        translation_key=CONF_OPTION_EVCHARGER,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    BinarySensorEntityDescription(
+        key=CONF_OPTION_HEATPUMP,
+        translation_key=CONF_OPTION_HEATPUMP,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
     BinarySensorEntityDescription(
         key=CONF_OPTION_MB,
         translation_key=CONF_OPTION_MB,
@@ -43,23 +59,13 @@ BINARY_SENSORS: tuple[BinarySensorEntityDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
     BinarySensorEntityDescription(
-        key=CONF_OPTION_EVCHARGER,
-        translation_key=CONF_OPTION_EVCHARGER,
-        entity_category=EntityCategory.DIAGNOSTIC,
-    ),
-    BinarySensorEntityDescription(
-        key=CONF_OPTION_HEATPUMP,
-        translation_key=CONF_OPTION_HEATPUMP,
+        key=CONF_OPTION_SUNFLEX,
+        translation_key=CONF_OPTION_SUNFLEX,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
     BinarySensorEntityDescription(
         key=CONF_OPTION_WATERHEATER,
         translation_key=CONF_OPTION_WATERHEATER,
-        entity_category=EntityCategory.DIAGNOSTIC,
-    ),
-    BinarySensorEntityDescription(
-        key=CONF_OPTION_ENCORE,
-        translation_key=CONF_OPTION_ENCORE,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
 )
