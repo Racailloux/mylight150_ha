@@ -127,16 +127,19 @@
           "offpeak": "Heures creuses"
         }
       },
-      "evcharger_charging_consumption": { "name": "Consommation de la recharge" },
-      "evcharger_charging_cost": { "name": "Coût de la recharge" },
-      "evcharger_charging_moneypot": { "name": "Cagnottage de la recharge" },
-      "energy_prod_from_solar": { "name": "Energie solaire produite" },
-      "energy_prod_to_msb": { "name": "Energie chargée dans la batterie virtuelle" },
-      "energy_prod_to_grid": { "name": "Energie réseau injectée" },
-      "energy_consumption": { "name": "Energie totale consommée" },
       "energy_conso_from_solar": { "name": "Energie solaire auto-consommée" },
       "energy_conso_from_msb": { "name": "Energie déchargée de la batterie virtuelle" },
       "energy_conso_from_grid": { "name": "Energie réseau consommée" },
+      "energy_consumption": { "name": "Energie totale consommée" },
+      "energy_option_evcharger": { "name": "Energie de la borne de recharge" },
+      "energy_option_heatpump": { "name": "Energie de la chaudière" },
+      "energy_option_waterheater": { "name": "Energie du chauffe-eau" },
+      "energy_prod_from_solar": { "name": "Energie solaire produite" },
+      "energy_prod_to_msb": { "name": "Energie chargée dans la batterie virtuelle" },
+      "energy_prod_to_grid": { "name": "Energie réseau injectée" },
+      "evcharger_charging_consumption": { "name": "Consommation de la recharge" },
+      "evcharger_charging_cost": { "name": "Coût de la recharge" },
+      "evcharger_charging_moneypot": { "name": "Cagnottage de la recharge" },
       "pricing_mode": {
         "name": "Mode de tarif",
         "state": {

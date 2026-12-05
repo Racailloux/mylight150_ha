@@ -29,6 +29,9 @@ CONF_ENERGY_CONSO_FROM_GRID = "energy_conso_from_grid"
 CONF_ENERGY_CONSO_FROM_MSB = "energy_conso_from_msb"
 CONF_ENERGY_CONSO_FROM_SOLAR = "energy_conso_from_solar"
 CONF_ENERGY_CONSUMPTION = "energy_consumption"
+CONF_ENERGY_OPTION_EVCHARGER = "energy_option_evcharger"
+CONF_ENERGY_OPTION_HEATPUMP = "energy_option_heatpump"
+CONF_ENERGY_OPTION_WATERHEATER = "energy_option_waterheater"
 CONF_ENERGY_PROD_FROM_SOLAR = "energy_prod_from_solar"
 CONF_ENERGY_PROD_TO_GRID = "energy_prod_to_grid"
 CONF_ENERGY_PROD_TO_MSB = "energy_prod_to_msb"
@@ -87,6 +90,9 @@ __all__ = [
     "CONF_ENERGY_CONSO_FROM_MSB",
     "CONF_ENERGY_CONSO_FROM_SOLAR",
     "CONF_ENERGY_CONSUMPTION",
+    "CONF_ENERGY_OPTION_EVCHARGER",
+    "CONF_ENERGY_OPTION_HEATPUMP",
+    "CONF_ENERGY_OPTION_WATERHEATER",
     "CONF_ENERGY_PROD_FROM_SOLAR",
     "CONF_ENERGY_PROD_TO_GRID",
     "CONF_ENERGY_PROD_TO_MSB",

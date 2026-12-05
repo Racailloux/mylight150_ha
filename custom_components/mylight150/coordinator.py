@@ -18,6 +18,9 @@ from .const import (
     CONF_ENERGY_CONSO_FROM_MSB,
     CONF_ENERGY_CONSO_FROM_SOLAR,
     CONF_ENERGY_CONSUMPTION,
+    CONF_ENERGY_OPTION_EVCHARGER,
+    CONF_ENERGY_OPTION_HEATPUMP,
+    CONF_ENERGY_OPTION_WATERHEATER,
     CONF_ENERGY_PROD_FROM_SOLAR,
     CONF_ENERGY_PROD_TO_GRID,
     CONF_ENERGY_PROD_TO_MSB,
@@ -66,6 +69,9 @@ ENERGY_TOTAL_MSB_KEYS: tuple[str, ...] = (
     CONF_ENERGY_CONSO_FROM_SOLAR,
     CONF_ENERGY_CONSO_FROM_MSB,
     CONF_ENERGY_CONSO_FROM_GRID,
+    CONF_ENERGY_OPTION_EVCHARGER,
+    CONF_ENERGY_OPTION_HEATPUMP,
+    CONF_ENERGY_OPTION_WATERHEATER,
 )
 # Maximum day to try to retrieve after a long outage.
 MAX_CATCHUP_DAYS = 14
@@ -694,9 +700,9 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Fetch consumption data from the requested date and number of days."""
         endpoint = f"/v3/consumption?aggregation=Days&count={days_nr}&date={start_date}"
 
-        def _src(breakdown: dict, type_name: str) -> float:
+        def _src(breakdown: dict, category_name: str, type_name: str) -> float:
             """Extract energy value from consumption sources list."""
-            for item in _safe_get(breakdown, "sources", "energies", default=[]):
+            for item in _safe_get(breakdown, category_name, "energies", default=[]):
                 if item.get("type") == type_name:
                     return _safe_get(item, "measure", "energy", default=0.0)
             return 0.0
@@ -705,14 +711,33 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             data = await self._api.async_call_api(endpoint)
             breakdown = data.get("breakdown", {})
 
-            return {
+            parsed: dict[str, Any] = {
                 CONF_ENERGY_CONSUMPTION: _safe_get(
                     breakdown, "total", "energy", default=0.0
                 ),
-                CONF_ENERGY_CONSO_FROM_SOLAR: _src(breakdown, "selfConsumption"),
-                CONF_ENERGY_CONSO_FROM_MSB: _src(breakdown, "virtualBattery"),
-                CONF_ENERGY_CONSO_FROM_GRID: _src(breakdown, "grid"),
+                CONF_ENERGY_CONSO_FROM_SOLAR: _src(
+                    breakdown, "sources", "selfConsumption"
+                ),
+                CONF_ENERGY_CONSO_FROM_MSB: _src(
+                    breakdown, "sources", "virtualBattery"
+                ),
+                CONF_ENERGY_CONSO_FROM_GRID: _src(breakdown, "sources", "grid"),
             }
+            if self._has_msp:
+                if self._has_evcharger:
+                    parsed[CONF_ENERGY_OPTION_EVCHARGER] = _src(
+                        breakdown, "equipments", "evCharger"
+                    )
+                if self._has_heatpump:
+                    parsed[CONF_ENERGY_OPTION_HEATPUMP] = _src(
+                        breakdown, "equipments", "heatPump"
+                    )
+                if self._has_waterheater:
+                    parsed[CONF_ENERGY_OPTION_WATERHEATER] = _src(
+                        breakdown, "equipments", "waterHeater"
+                    )
+
+            return parsed
 
         except (
             Mylight150AuthError,
