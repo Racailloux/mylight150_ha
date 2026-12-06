@@ -40,10 +40,20 @@ from .const import (
     CONF_OPTION_MBWE,
     CONF_OPTION_MSB,
     CONF_OPTION_MSP,
+    CONF_OPTION_PRICING_BASE,
+    CONF_OPTION_PRICING_HPHC,
     CONF_OPTION_SUNFLEX,
     CONF_OPTION_WATERHEATER,
+    CONF_PRICING_BASE,
+    CONF_PRICING_OFFPEAK,
+    CONF_PRICING_PEAK,
     CONF_PRICING_TYPE,
+    CONF_SUBSCRIPTION_POWER,
+    DEFAULT_PRICING_BASE,
+    DEFAULT_PRICING_OFFPEAK,
+    DEFAULT_PRICING_PEAK,
     DEFAULT_PRICING_TYPE,
+    DEFAULT_SUBSCRIPTION_POWER,
     DOMAIN,
     EVCHARGER_CHARGING_CONSUMPTION,
     EVCHARGER_CHARGING_COST,
@@ -110,6 +120,8 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._has_msc: bool = False  # MySmartCommunity
         self._has_msh: bool = False  # MySmartHeater
         self._has_msp: bool = False  # MySmartPilot
+        self._has_pricing_base: bool = False  # Pricing Base
+        self._has_pricing_hphc: bool = False  # Pricing HPHC
         self._has_waterheater: bool = False  # Water Heater
         self._has_sunflex: bool = False  # Sunflex
 
@@ -148,10 +160,11 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "First refresh of the day detected. Updating non frequent data."
                 )
                 # Update pricing type and schedule in persistent data and config entry
-                await self._async_update_pricing_data()
+                parsed_data = await self._async_update_pricing_data()
+                if parsed_data:
+                    data.update(parsed_data)
                 # Update options
                 parsed_data = await self._async_update_options_data()
-                _LOGGER.debug(f"Options data retrieved: {parsed_data}")
                 if parsed_data:
                     data.update(parsed_data)
             else:
@@ -239,12 +252,13 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         return ""
 
-    # Update pricing type and schedule in persistent data and config entry
-    async def _async_update_pricing_data(self) -> bool:
+    # Update pricing type, values and schedule in persistent data and config entry
+    async def _async_update_pricing_data(self) -> dict[str, Any]:
         """Fetch pricing type and schedule to update persistent data."""
         _LOGGER.debug("Updating pricing data...")
         try:
-            pricing_data = await self._api.async_call_api("/v3/contract/energy-pricing")
+            data = await self._api.async_call_api("/v3/contract")
+            subscriptionPrices = _safe_get(data, "subscriptionPrices", default={})
         except (
             Mylight150AuthError,
             Mylight150ApiError,
@@ -253,14 +267,19 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         ) as err:
             _LOGGER.warning("Error while retrieving pricing data.")
             _LOGGER.debug(f"Error while retrieving pricing data: {err}")
-            return False
+            return {}
 
         # Update pricing type
+        parsed: dict[str, Any] = {}
         try:
-            # Load pricing type from entry and API and update it, if necessary
-            pricing_type = pricing_data.get("current", DEFAULT_PRICING_TYPE)
-            pricing_type_stored = self._entry.data.get(CONF_PRICING_TYPE, "")
+            # Load pricing type and update persistent data and config entry if changed
+            pricing_type = _safe_get(
+                subscriptionPrices, "pricingType", default=DEFAULT_PRICING_TYPE
+            )
+            self._has_pricing_base = pricing_type == "base"
+            self._has_pricing_hphc = pricing_type == "hphc"
 
+            pricing_type_stored = self._entry.data.get(CONF_PRICING_TYPE, "")
             if pricing_type != pricing_type_stored:
                 _LOGGER.info(
                     f"Pricing type change detected! Configuration was '{pricing_type_stored}', new pricing is '{pricing_type}'."
@@ -270,23 +289,60 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._hass.config_entries.async_update_entry(
                     self._entry, data=entry_data
                 )
-                # await self._hass.config_entries.async_reload(self._entry.entry_id)
+
+            # Update parsed data to be returned to the coordinator data
+            parsed = {
+                CONF_PRICING_TYPE: pricing_type,
+                CONF_SUBSCRIPTION_POWER: _safe_get(
+                    subscriptionPrices,
+                    "subscribedPower",
+                    default=DEFAULT_SUBSCRIPTION_POWER,
+                ),
+                CONF_PRICING_BASE: _safe_get(
+                    subscriptionPrices,
+                    "energyPrice",
+                    "inclVat",
+                    default=DEFAULT_PRICING_BASE,
+                ),
+                CONF_PRICING_OFFPEAK: _safe_get(
+                    subscriptionPrices,
+                    "energyPriceHc",
+                    "inclVat",
+                    default=DEFAULT_PRICING_OFFPEAK,
+                ),
+                CONF_PRICING_PEAK: _safe_get(
+                    subscriptionPrices,
+                    "energyPriceHp",
+                    "inclVat",
+                    default=DEFAULT_PRICING_PEAK,
+                ),
+                CONF_OPTION_PRICING_BASE: self._has_pricing_base,
+                CONF_OPTION_PRICING_HPHC: self._has_pricing_hphc,
+            }
+            _LOGGER.debug("Parsed pricing data: %s", parsed)
 
         except (AttributeError, TypeError, HomeAssistantError) as err:
             _LOGGER.warning("Error while updating pricing type.")
             _LOGGER.debug(f"Error while updating pricing type: {err}")
-            return False
+            return {}
+
+        """
+        Update of HPHC schedule in self.hphc_schedule
+        Should be available from /v3_contract/options > "msb" > "schedule"
+        or from /v3/contract/energy-pricing > "breakdown"
+        Currently on error 500 from API, so commented out for now
 
         # Update schedule table
         try:
-            schedule = pricing_data.get("schedule", {})
+            schedule = _safe_get(data, "subscriptionPrices", "schedule", {})
             self.hphc_schedule = schedule.get("breakdown", [])
             _LOGGER.debug("peak/offpeak schedule loaded: %s", self.hphc_schedule)
         except (AttributeError, TypeError) as err:
             _LOGGER.warning("Error while retrieving pricing schedule.")
             _LOGGER.debug(f"Error while retrieving pricing schedule: {err}")
+        """
 
-        return True
+        return parsed
 
     # Update options data in coordinator and send usefull ones to binary sensors
     async def _async_update_options_data(self) -> dict[str, Any]:
@@ -296,7 +352,6 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             data = await self._api.async_call_api("/v3/contract/options")
 
-            _LOGGER.debug("Options data retrieved: %s", data)
             # MyBattery
             self._has_mb = data.get("mb", None) != None
             # MySmartBattery
@@ -313,6 +368,9 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._has_encore = data.get("encore", None) != None
             # Sunflex
             self._has_sunflex = data.get("sunflex", None) != None
+            _LOGGER.debug(
+                f"Options data retrieved: MB={self._has_mb}, MSB={self._has_msb}, myBatteryWithEms={self._has_mbwe}, MSC={self._has_msc}, MSH={self._has_msh}, MSP={self._has_msp}, Encore={self._has_encore}, Sunflex={self._has_sunflex}"
+            )
 
         except (
             Mylight150AuthError,

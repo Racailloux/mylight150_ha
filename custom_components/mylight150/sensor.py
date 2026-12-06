@@ -14,7 +14,12 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import PERCENTAGE, UnitOfEnergy, UnitOfPower
+from homeassistant.const import (
+    PERCENTAGE,
+    UnitOfApparentPower,
+    UnitOfEnergy,
+    UnitOfPower,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -49,14 +54,19 @@ from .const import (
     CONF_OPTION_MBWE,
     CONF_OPTION_MSB,
     CONF_OPTION_MSP,
+    CONF_OPTION_PRICING_BASE,
+    CONF_OPTION_PRICING_HPHC,
     CONF_OPTION_WATERHEATER,
     CONF_PRICING_BASE,
     CONF_PRICING_CURRENT,
     CONF_PRICING_MODE,
     CONF_PRICING_OFFPEAK,
+    CONF_PRICING_PEAK,
     CONF_PRICING_TYPE,
+    CONF_SUBSCRIPTION_POWER,
     DEFAULT_PRICING_BASE,
     DEFAULT_PRICING_OFFPEAK,
+    DEFAULT_PRICING_PEAK,
     DEFAULT_PRICING_TYPE,
     DOMAIN,
     EVCHARGER_CHARGING_CONSUMPTION,
@@ -92,6 +102,48 @@ def off(key: str) -> tuple[str, bool]:
 
 # List all sensors
 SENSORS: tuple[Mylight150SensorEntityDescription, ...] = (
+    # Pricing sensors
+    Mylight150SensorEntityDescription(
+        key=CONF_PRICING_BASE,
+        has_entity_name=True,
+        translation_key=CONF_PRICING_BASE,
+        native_unit_of_measurement="€/kWh",
+        suggested_display_precision=4,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:currency-eur",
+        required_options=(on(CONF_OPTION_PRICING_BASE),),
+    ),
+    Mylight150SensorEntityDescription(
+        key=CONF_PRICING_OFFPEAK,
+        has_entity_name=True,
+        translation_key=CONF_PRICING_OFFPEAK,
+        native_unit_of_measurement="€/kWh",
+        suggested_display_precision=4,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:currency-eur",
+        required_options=(on(CONF_OPTION_PRICING_HPHC),),
+    ),
+    Mylight150SensorEntityDescription(
+        key=CONF_PRICING_PEAK,
+        has_entity_name=True,
+        translation_key=CONF_PRICING_PEAK,
+        native_unit_of_measurement="€/kWh",
+        suggested_display_precision=4,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:currency-eur",
+        required_options=(on(CONF_OPTION_PRICING_HPHC),),
+    ),
+    Mylight150SensorEntityDescription(
+        key=CONF_SUBSCRIPTION_POWER,
+        has_entity_name=True,
+        translation_key=CONF_SUBSCRIPTION_POWER,
+        native_unit_of_measurement=UnitOfApparentPower.KILO_VOLT_AMPERE,
+        suggested_display_precision=0,
+        device_class=SensorDeviceClass.APPARENT_POWER,
+        state_class=SensorStateClass.MEASUREMENT,
+        icon="mdi:flash",
+        required_mode="any",
+    ),
     # MySmartBattery (virtual battery) sensors
     Mylight150SensorEntityDescription(
         key="solar_production",
@@ -653,10 +705,14 @@ class Mylight150CurrentPricingSensorEntity(  # type: ignore[reportIncompatibleVa
     @property
     def native_value(self) -> float | None:  # type: ignore[reportIncompatibleVariableOverride]
         """Return the current pricing in €/kWh"""
-        options = self._entry.options
-        pricing_type = self._entry.data.get(CONF_PRICING_TYPE, DEFAULT_PRICING_TYPE)
-        tarif_base = options.get(CONF_PRICING_BASE, DEFAULT_PRICING_BASE)
-        tarif_offpeak = options.get(CONF_PRICING_OFFPEAK, DEFAULT_PRICING_OFFPEAK)
+        pricing_type = self.coordinator.data.get(
+            CONF_PRICING_TYPE, DEFAULT_PRICING_TYPE
+        )
+        tarif_base = self.coordinator.data.get(CONF_PRICING_BASE, DEFAULT_PRICING_BASE)
+        tarif_offpeak = self.coordinator.data.get(
+            CONF_PRICING_OFFPEAK, DEFAULT_PRICING_OFFPEAK
+        )
+        tarif_peak = self.coordinator.data.get(CONF_PRICING_PEAK, DEFAULT_PRICING_PEAK)
 
         if pricing_type == "base":  # Base pricing
             return tarif_base
@@ -664,20 +720,40 @@ class Mylight150CurrentPricingSensorEntity(  # type: ignore[reportIncompatibleVa
         # Peak/OffPeak mode: Calculate the current pricing
         schedule = self.coordinator.hphc_schedule
         if not schedule:
-            return tarif_base
+            return tarif_peak  # Fallback if schedule is not available
 
         current_mode = _compute_hphc_mode(schedule)
-        return tarif_offpeak if current_mode == "offpeak" else tarif_base
+        return tarif_offpeak if current_mode == "offpeak" else tarif_peak
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:  # type: ignore[reportIncompatibleVariableOverride]
         """Expose pricings configured for potential automations."""
-        options = self._entry.options
-        return {
-            "tarif_base": options.get(CONF_PRICING_BASE, DEFAULT_PRICING_BASE),
-            "tarif_offpeak": options.get(CONF_PRICING_OFFPEAK, DEFAULT_PRICING_OFFPEAK),
-            "pricing_type": options.get(CONF_PRICING_TYPE, DEFAULT_PRICING_TYPE),
-        }
+        pricing_type = self.coordinator.data.get(
+            CONF_PRICING_TYPE, DEFAULT_PRICING_TYPE
+        )
+        if pricing_type == "base":  # Base pricing
+            return {
+                "tarif_base": self.coordinator.data.get(
+                    CONF_PRICING_BASE, DEFAULT_PRICING_BASE
+                ),
+                "pricing_type": self.coordinator.data.get(
+                    CONF_PRICING_TYPE, DEFAULT_PRICING_TYPE
+                ),
+            }
+        elif pricing_type == "hphc":  # Peak/OffPeak pricing
+            return {
+                "tarif_offpeak": self.coordinator.data.get(
+                    CONF_PRICING_OFFPEAK, DEFAULT_PRICING_OFFPEAK
+                ),
+                "tarif_peak": self.coordinator.data.get(
+                    CONF_PRICING_PEAK, DEFAULT_PRICING_PEAK
+                ),
+                "pricing_type": self.coordinator.data.get(
+                    CONF_PRICING_TYPE, DEFAULT_PRICING_TYPE
+                ),
+                "hphc_schedule": self.coordinator.hphc_schedule,
+            }
+        return {}
 
 
 def _compute_hphc_mode(schedule: list[dict]) -> str:
@@ -705,5 +781,5 @@ def _compute_hphc_mode(schedule: list[dict]) -> str:
             if current_minutes >= start or current_minutes < end:
                 return ptype
 
-    # Fallback
-    return "base"
+    # Fallback : Should not happen if the schedule is available
+    return "hphc"

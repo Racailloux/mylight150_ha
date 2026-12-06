@@ -24,18 +24,12 @@
       },
       "options": {
         "title": "mylight150 - Settings",
-        "description": "Detected pricing type: **{pricing_type}**.\n\nEnter pricing informations to allow energy dashboard costs calculations.",
+        "description": "",
         "data": {
-          "update_interval": "Update interval",
-          "update_initial": "Update at startup",
-          "pricing_base": "Peak hours pricing (€/kWh)",
-          "pricing_offpeak": "Offpeak hours pricing (€/kWh)"
+          "update_interval": "Update interval"
         },
         "data_description": {
-          "update_interval": "Minutes between cloud polling updates.",
-          "update_initial": "Perform an update immediately upon startup.",
-          "pricing_base": "Your standard or peak hours electricity rate.",
-          "pricing_offpeak": "Your off-peak hours electricity rate (HC/HP contract only)."
+          "update_interval": "Minutes between cloud polling updates."
         }
       },
       "reconfigure": {
@@ -51,18 +45,12 @@
     "step": {
       "init": {
         "title": "mylight150 Options",
-        "description": "Detected pricing type: **{pricing_type}**.\n\nEnter pricing informations to allow energy dashboard costs calculations.",
+        "description": "",
         "data": {
-          "update_interval": "Update interval",
-          "update_initial": "Update at startup",
-          "pricing_base": "Peak hours pricing (€/kWh)",
-          "pricing_offpeak": "Offpeak hours pricing (€/kWh)"
+          "update_interval": "Update interval"
         },
         "data_description": {
-          "update_interval": "Minutes between cloud polling updates.",
-          "update_initial": "Perform an update immediately upon startup.",
-          "pricing_base": "Your standard or peak hours electricity rate, expressed in cents of Euros.",
-          "pricing_offpeak": "Your off-peak hours electricity rate, expressed in cents of Euros (HC/HP contract only)."
+          "update_interval": "Minutes between cloud polling updates."
         }
       }
     }
@@ -86,12 +74,12 @@
       "msb_autonomy": { "name": "Virtual battery autonomy" },
       "msb_capacity": { "name": "Virtual battery capacity" },
       "msb_level": { "name": "Virtual battery level" },
+      "savings": { "name": "Monthly money saving" },
       "mb_autonomy": { "name": "Virtual battery autonomy" },
       "mb_energy_charge": { "name": "Virtual battery charge" },
       "mb_energy_conso_from_grid": { "name": "Grid energy consumption" },
       "mb_energy_discharge": { "name": "Virtual battery discharge" },
       "mb_last_update": { "name": "Virtual battery last update" },
-      "savings": { "name": "Monthly money saving" },
       "heatpump_mode": {
         "name": "Heat pump mode",
         "state": {
@@ -138,10 +126,15 @@
       "evcharger_charging_consumption": { "name": "EV charger charging consumption" },
       "evcharger_charging_cost": { "name": "EV charger charging cost" },
       "evcharger_charging_moneypot": { "name": "EV charger charging money pot" },
+      "pricing_base": { "name": "Base pricing" },
+      "pricing_peak": { "name": "Peak pricing" },
+      "pricing_offpeak": { "name": "Off-Peak pricing" },
+      "subscription_power": { "name": "Subscription power" },
       "pricing_mode": {
         "name": "Pricing mode",
         "state": {
           "base": "Base",
+          "hphc": "Peak/Off-Peak hours",
           "peak": "Peak hours",
           "offpeak": "Offpeak hours"
         }

@@ -19,25 +19,17 @@
         "description": "Entrez les identifiants de votre compte mylight150.",
         "data": {
           "username": "Nom d'utilisateur",
-          "password": "Mot de passe",
-          "tarif_hp": "Tarif heures pleines (HP)",
-          "tarif_hc": "Tarif heures creuses (HC)"
+          "password": "Mot de passe"
         }
       },
       "options": {
         "title": "mylight150 - Réglages",
         "description": "Type de tarification détectée : **{pricing_type}**.\n\nEntrez votre tarification électrique pour permettre de calculer les coûts dans le dashboard Energie.",
         "data": {
-          "update_interval": "Intervalle de mise à jour",
-          "update_initial": "Mise à jour au démarrage",
-          "pricing_base": "Tarif heures pleines (c€/kWh)",
-          "pricing_offpeak": "Tarif heures creuses (c€/kWh)"
+          "update_interval": "Intervalle de mise à jour"
         },
         "data_description": {
-          "update_interval": "Minutes etre les mises à jour depuis le cloud.",
-          "update_initial": "Faire une mise à jour à démarrage de Home Assistant.",
-          "pricing_base": "Votre tarif standard ou heures pleines, exprimé en centimes d'Euros.",
-          "pricing_offpeak": "Votre tarif heures creuses, exprimé en centimes d'Euros (uniquement pour les contrats HP/HC)."
+          "update_interval": "Minutes entre les mises à jour depuis le cloud."
         }
       },
       "reconfigure": {
@@ -53,18 +45,12 @@
     "step": {
       "init": {
         "title": "mylight150 - Mise à jour de la configuration",
-        "description": "Type de tarification détectée : **{pricing_type}**.\n\nEntrez votre tarification électrique pour permettre de calculer les coûts dans le dashboard Energie.",
+        "description": "",
         "data": {
-          "update_initial": "Mise à jour au démarrage",
-          "update_interval": "Intervalle de mises à jour",
-          "pricing_base": "Votre tarif standard ou heures pleines.",
-          "pricing_offpeak": "Votre tarif heures creuses (contrat HC/HP uniquement)."
+          "update_interval": "Intervalle de mise à jour"
         },
         "data_description": {
-          "update_initial": "Effectuer une mise à jour immédiatement après le démarrage.",
-          "update_interval": "Minutes entre les mises à jour du cloud.",
-          "pricing_base": "Votre tarif standard ou heures pleines.",
-          "pricing_offpeak": "Votre tarif heures creuses (contrat HC/HP uniquement)."
+          "update_interval": "Minutes entre les mises à jour depuis le cloud."
         }
       }
     }
@@ -140,10 +126,15 @@
       "evcharger_charging_consumption": { "name": "Consommation de la recharge" },
       "evcharger_charging_cost": { "name": "Coût de la recharge" },
       "evcharger_charging_moneypot": { "name": "Cagnottage de la recharge" },
+      "pricing_base": { "name": "Tarif de base" },
+      "pricing_peak": { "name": "Tarif heures pleines" },
+      "pricing_offpeak": { "name": "Tarif heures creuses" },
+      "subscription_power": { "name": "Puissance d'abonnement" },
       "pricing_mode": {
         "name": "Mode de tarif",
         "state": {
           "base": "Base",
+          "hphc": "HP/HC",
           "peak": "Heures pleines",
           "offpeak": "Heures creuses"
         }

@@ -16,17 +16,10 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_PASSWORD,
-    CONF_PRICING_BASE,
-    CONF_PRICING_OFFPEAK,
     CONF_PRICING_TYPE,
-    CONF_PRICING_TYPE_HPHC,
-    CONF_UPDATE_INITIAL,
     CONF_UPDATE_INTERVAL,
     CONF_USERNAME,
-    DEFAULT_PRICING_BASE,
-    DEFAULT_PRICING_OFFPEAK,
     DEFAULT_PRICING_TYPE,
-    DEFAULT_UPDATE_INITIAL,
     DEFAULT_UPDATE_INTERVAL,
     DOMAIN,
     MAX_UPDATE_INTERVAL,
@@ -144,16 +137,6 @@ class Mylight150ConfigFlow(ConfigFlow, domain=DOMAIN):
                             MIN_UPDATE_INTERVAL,
                         )
                     ),
-                    CONF_UPDATE_INITIAL: user_input.get(
-                        CONF_UPDATE_INITIAL, DEFAULT_UPDATE_INITIAL
-                    ),
-                    CONF_PRICING_BASE: (
-                        user_input.get(CONF_PRICING_BASE, DEFAULT_PRICING_BASE) * 100
-                    ),
-                    CONF_PRICING_OFFPEAK: (
-                        user_input.get(CONF_PRICING_OFFPEAK, DEFAULT_PRICING_OFFPEAK)
-                        * 100
-                    ),
                 },
             )
         # Base schema common for every pricing type
@@ -170,23 +153,7 @@ class Mylight150ConfigFlow(ConfigFlow, domain=DOMAIN):
                     unit_of_measurement="min",
                 )
             ),
-            vol.Optional(
-                CONF_UPDATE_INITIAL,
-                default=DEFAULT_UPDATE_INITIAL,  # type: ignore # voluptuous stubs incorrects
-            ): bool,
-            vol.Optional(
-                CONF_PRICING_BASE,
-                default=(DEFAULT_PRICING_BASE * 100),  # type: ignore # voluptuous stubs incorrects
-            ): NumberSelector(_PRICING_SELECTOR),
         }
-        # Only for offpeak pricing type
-        if self._pricing_type == CONF_PRICING_TYPE_HPHC:
-            schema[
-                vol.Optional(
-                    CONF_PRICING_OFFPEAK,
-                    default=(DEFAULT_PRICING_OFFPEAK * 100),  # type: ignore # voluptuous stubs incorrects
-                )
-            ] = NumberSelector(_PRICING_SELECTOR)
 
         return self.async_show_form(
             step_id="options",
@@ -250,23 +217,10 @@ class Mylight150ConfigFlow(ConfigFlow, domain=DOMAIN):
 # Options modifications
 class Mylight150OptionsFlowHandler(OptionsFlow):
     async def async_step_init(self, user_input: dict[str, Any] | None = None):
-        # pricing_type stored in the options at 1st config_flow
-        pricing_type = self.config_entry.data.get(
-            CONF_PRICING_TYPE, DEFAULT_PRICING_TYPE
-        )
 
         if user_input is not None:
             user_input[CONF_UPDATE_INTERVAL] = max(
                 int(user_input[CONF_UPDATE_INTERVAL]), MIN_UPDATE_INTERVAL
-            )
-            user_input[CONF_UPDATE_INITIAL] = user_input.get(
-                CONF_UPDATE_INITIAL, DEFAULT_UPDATE_INITIAL
-            )
-            user_input[CONF_PRICING_BASE] = (
-                user_input.get(CONF_PRICING_BASE, DEFAULT_PRICING_BASE) / 100
-            )
-            user_input[CONF_PRICING_OFFPEAK] = (
-                user_input.get(CONF_PRICING_OFFPEAK, DEFAULT_PRICING_OFFPEAK) / 100
             )
             return self.async_create_entry(title="", data=user_input)
 
@@ -286,39 +240,12 @@ class Mylight150OptionsFlowHandler(OptionsFlow):
                     unit_of_measurement="min",
                 )
             ),
-            vol.Optional(
-                CONF_UPDATE_INITIAL,
-                default=self.config_entry.options.get(
-                    CONF_UPDATE_INITIAL, DEFAULT_UPDATE_INITIAL
-                ),
-            ): bool,
-            vol.Optional(
-                CONF_PRICING_BASE,
-                default=self.config_entry.options.get(
-                    CONF_PRICING_BASE, DEFAULT_PRICING_BASE
-                )
-                * 100,
-            ): NumberSelector(_PRICING_SELECTOR),
         }
-
-        # Pricing offpeak only if type is HPHC
-        if pricing_type == CONF_PRICING_TYPE_HPHC:
-            schema[
-                vol.Optional(
-                    CONF_PRICING_OFFPEAK,
-                    default=self.config_entry.options.get(
-                        CONF_PRICING_OFFPEAK, DEFAULT_PRICING_OFFPEAK
-                    )
-                    * 100,
-                )
-            ] = NumberSelector(_PRICING_SELECTOR)
 
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(schema),
-            description_placeholders={
-                "pricing_type": pricing_type,
-            },
+            description_placeholders={},
         )
 
 

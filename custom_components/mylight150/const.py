@@ -51,15 +51,17 @@ CONF_OPTION_MB = "option_mb"
 CONF_OPTION_MBWE = "option_mbwe"
 CONF_OPTION_MSB = "option_msb"
 CONF_OPTION_MSP = "option_msp"
+CONF_OPTION_PRICING_BASE = "option_pricing_base"
+CONF_OPTION_PRICING_HPHC = "option_pricing_hphc"
 CONF_OPTION_SUNFLEX = "option_sunflex"
 CONF_OPTION_WATERHEATER = "option_waterheater"
 CONF_PRICING_BASE = "pricing_base"
 CONF_PRICING_CURRENT = "current_pricing"
+CONF_PRICING_PEAK = "pricing_peak"
 CONF_PRICING_OFFPEAK = "pricing_offpeak"
 CONF_PRICING_MODE = "pricing_mode"
 CONF_PRICING_TYPE = "pricing_type"
-CONF_PRICING_TYPE_HPHC = "hphc"
-CONF_UPDATE_INITIAL = "update_initial"
+CONF_SUBSCRIPTION_POWER = "subscription_power"
 CONF_UPDATE_INTERVAL = "update_interval"
 EVCHARGER_CHARGING_CONSUMPTION = "evcharger_charging_consumption"
 EVCHARGER_CHARGING_COST = "evcharger_charging_cost"
@@ -73,10 +75,11 @@ REFRESH_DATA_COMPLETED_EVENT = "refresh_completed"
 MIN_UPDATE_INTERVAL: int = 10
 MAX_UPDATE_INTERVAL: int = 30
 DEFAULT_UPDATE_INTERVAL: int = 10
-DEFAULT_UPDATE_INITIAL: bool = True
-DEFAULT_PRICING_BASE: float = 0.2142
-DEFAULT_PRICING_OFFPEAK: float = 0.1589
+DEFAULT_PRICING_BASE: float = 0.2001
+DEFAULT_PRICING_OFFPEAK: float = 0.1901
+DEFAULT_PRICING_PEAK: float = 0.2501
 DEFAULT_PRICING_TYPE: str = "hphc"
+DEFAULT_SUBSCRIPTION_POWER: float = 9.0
 
 
 # Platform list to be loaded (other sensors (binary,etc) can be added later.
@@ -119,11 +122,15 @@ __all__ = [
     "CONF_PRICING_CURRENT",
     "CONF_PRICING_MODE",
     "CONF_PRICING_OFFPEAK",
+    "CONF_PRICING_PEAK",
     "CONF_PRICING_TYPE",
+    "CONF_SUBSCRIPTION_POWER",
     "CONF_USERNAME",
     "DEFAULT_PRICING_BASE",
     "DEFAULT_PRICING_OFFPEAK",
+    "DEFAULT_PRICING_PEAK",
     "DEFAULT_PRICING_TYPE",
+    "DEFAULT_SUBSCRIPTION_POWER",
     "DOMAIN",
     "EVCHARGER_CHARGING_CONSUMPTION",
     "EVCHARGER_CHARGING_COST",
