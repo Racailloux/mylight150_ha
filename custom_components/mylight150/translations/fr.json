@@ -1,15 +1,15 @@
 {
   "config": {
     "abort": {
-      "invalid_credentials": "Informations d'identification non valides",
+      "invalid_credentials": "Informations d'identification non valides.",
       "user_already_configured": "Le compte a déjà été configuré.",
-      "reconfigure_successful": "Configuration mise à jour avec succès",
+      "reconfigure_successful": "Configuration mise à jour avec succès.",
       "already_configured": "Ce compte est déjà configuré."
     },
     "create_entry": {},
     "error": {
-      "invalid_credentials": "Informations d'identification non valides",
-      "invalid_username": "Nom d'utilisateur invalide",
+      "invalid_credentials": "Informations d'identification non valides.",
+      "invalid_username": "Nom d'utilisateur invalide.",
       "unexpected": "Erreur inattendue lors de la communication avec le serveur mylight150.",
       "user_already_configured": "Le compte a déjà été configuré."
     },
@@ -18,13 +18,13 @@
         "title": "mylight150 - Compte",
         "description": "Entrez les identifiants de votre compte mylight150.",
         "data": {
-          "username": "Nom d'utilisateur",
+          "username": "Nom d'utilisateur (email)",
           "password": "Mot de passe"
         }
       },
       "options": {
         "title": "mylight150 - Réglages",
-        "description": "Type de tarification détectée : **{pricing_type}**.\n\nEntrez votre tarification électrique pour permettre de calculer les coûts dans le dashboard Energie.",
+        "description": "",
         "data": {
           "update_interval": "Intervalle de mise à jour"
         },
@@ -33,7 +33,7 @@
         }
       },
       "reconfigure": {
-        "title": "Mise à jour de la configuration de mylight150",
+        "title": "mylight150 - Mise à jour de la configuration",
         "description": "Mise à jour des réglages du compte **{username}**.",
         "data": {
           "password": "Mot de passe"
@@ -83,7 +83,7 @@
       "heatpump_mode": {
         "name": "Mode smart de la chaudière",
         "state": {
-          "off": "Eteint",
+          "off": "Éteint",
           "on": "Allumé"
         }
       },
@@ -113,16 +113,16 @@
           "offpeak": "Heures creuses"
         }
       },
-      "energy_conso_from_solar": { "name": "Energie solaire auto-consommée" },
-      "energy_conso_from_msb": { "name": "Energie déchargée de la batterie virtuelle" },
-      "energy_conso_from_grid": { "name": "Energie réseau consommée" },
-      "energy_consumption": { "name": "Energie totale consommée" },
-      "energy_option_evcharger": { "name": "Energie de la borne de recharge" },
-      "energy_option_heatpump": { "name": "Energie de la chaudière" },
-      "energy_option_waterheater": { "name": "Energie du chauffe-eau" },
-      "energy_prod_from_solar": { "name": "Energie solaire produite" },
-      "energy_prod_to_msb": { "name": "Energie chargée dans la batterie virtuelle" },
-      "energy_prod_to_grid": { "name": "Energie réseau injectée" },
+      "energy_conso_from_solar": { "name": "Énergie solaire auto-consommée" },
+      "energy_conso_from_msb": { "name": "Énergie déchargée de la batterie virtuelle" },
+      "energy_conso_from_grid": { "name": "Énergie réseau consommée" },
+      "energy_consumption": { "name": "Énergie totale consommée" },
+      "energy_option_evcharger": { "name": "Énergie de la borne de recharge" },
+      "energy_option_heatpump": { "name": "Énergie de la chaudière" },
+      "energy_option_waterheater": { "name": "Énergie du chauffe-eau" },
+      "energy_prod_from_solar": { "name": "Énergie solaire produite" },
+      "energy_prod_to_msb": { "name": "Énergie chargée dans la batterie virtuelle" },
+      "energy_prod_to_grid": { "name": "Énergie réseau injectée" },
       "evcharger_charging_consumption": { "name": "Consommation de la recharge" },
       "evcharger_charging_cost": { "name": "Coût de la recharge" },
       "evcharger_charging_moneypot": { "name": "Cagnottage de la recharge" },
@@ -153,7 +153,7 @@
       "option_msb": { "name": "MySmartBattery" },
       "option_msp": { "name": "MySmartPilot" },
       "option_sunflex": { "name": "Sunflex" },
-      "option_waterheater": { "name": "Ballon d'eau chaude" }
+      "option_waterheater": { "name": "Chauffe-eau" }
     }
   }
 }

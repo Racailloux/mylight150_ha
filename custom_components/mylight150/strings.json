@@ -1,17 +1,17 @@
 {
   "config": {
     "abort": {
-      "invalid_credentials": "Invalid credentials",
-      "user_already_configured": "Account has already been configured",
-      "reconfigure_successful": "Configuration updated successfully",
+      "invalid_credentials": "Invalid credentials.",
+      "user_already_configured": "Account has already been configured.",
+      "reconfigure_successful": "Configuration updated successfully.",
       "already_configured": "This account is already configured."
     },
     "create_entry": {},
     "error": {
-      "invalid_credentials": "Invalid credentials",
-      "invalid_username": "Invalid username",
-      "unexpected": "Unexpected error communicating with mylight150 server",
-      "user_already_configured": "Account has already been configured"
+      "invalid_credentials": "Invalid credentials.",
+      "invalid_username": "Invalid username.",
+      "unexpected": "Unexpected error communicating with mylight150 server.",
+      "user_already_configured": "Account has already been configured."
     },
     "step": {
       "user": {
@@ -81,7 +81,7 @@
       "mb_energy_discharge": { "name": "Virtual battery discharge" },
       "mb_last_update": { "name": "Virtual battery last update" },
       "heatpump_mode": {
-        "name": "Heat pump mode",
+        "name": "Boiler smart mode",
         "state": {
           "off": "Off",
           "on": "On"
@@ -110,7 +110,7 @@
           "unplugged": "Unplugged",
           "fast": "Fast",
           "solar": "Solar",
-          "offpeak": "Off-Peak hours"
+          "offpeak": "Off-peak hours"
         }
       },
       "energy_conso_from_solar": { "name": "Solar energy self-consumption" },
@@ -118,7 +118,7 @@
       "energy_conso_from_grid": { "name": "Grid energy consumption" },
       "energy_consumption": { "name": "Total energy consumption" },
       "energy_option_evcharger": { "name": "EV charger energy consumption" },
-      "energy_option_heatpump": { "name": "Heat pump energy consumption" },
+      "energy_option_heatpump": { "name": "Boiler energy consumption" },
       "energy_option_waterheater": { "name": "Water heater energy consumption" },
       "energy_prod_from_solar": { "name": "Solar energy production" },
       "energy_prod_to_msb": { "name": "Energy stored in the Virtual battery" },
@@ -128,27 +128,27 @@
       "evcharger_charging_moneypot": { "name": "EV charger charging money pot" },
       "pricing_base": { "name": "Base pricing" },
       "pricing_peak": { "name": "Peak pricing" },
-      "pricing_offpeak": { "name": "Off-Peak pricing" },
+      "pricing_offpeak": { "name": "Off-peak pricing" },
       "subscription_power": { "name": "Subscription power" },
       "pricing_mode": {
         "name": "Pricing mode",
         "state": {
           "base": "Base",
-          "hphc": "Peak/Off-Peak hours",
+          "hphc": "Peak/Off-peak hours",
           "peak": "Peak hours",
-          "offpeak": "Offpeak hours"
+          "offpeak": "Off-peak hours"
         }
       },
       "current_pricing": { "name": "Current pricing" },
       "money_pot": { "name": "Moneypot balance" },
       "money_pot_evcharger": { "name": "EV charger money pot" },
-      "money_pot_heatpump": { "name": "Heat pump money pot" },
+      "money_pot_heatpump": { "name": "Boiler money pot" },
       "money_pot_waterheater": { "name": "Water heater money pot" }
     },
     "binary_sensor": {
       "option_encore": { "name": "Encore" },
       "option_evcharger": { "name": "EV charger" },
-      "option_heatpump": { "name": "Heat pump" },
+      "option_heatpump": { "name": "Boiler" },
       "option_mb": { "name": "MyBattery" },
       "option_msb": { "name": "MySmartBattery" },
       "option_msp": { "name": "MySmartPilot" },
