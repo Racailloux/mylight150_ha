@@ -1,0 +1,159 @@
+{
+  "config": {
+    "abort": {
+      "invalid_credentials": "Credenciales no válidas.",
+      "user_already_configured": "La cuenta ya ha sido configurada.",
+      "reconfigure_successful": "Configuración actualizada correctamente.",
+      "already_configured": "Esta cuenta ya está configurada."
+    },
+    "create_entry": {},
+    "error": {
+      "invalid_credentials": "Credenciales no válidas.",
+      "invalid_username": "Nombre de usuario no válido.",
+      "unexpected": "Error inesperado al comunicarse con el servidor de mylight150.",
+      "user_already_configured": "La cuenta ya ha sido configurada."
+    },
+    "step": {
+      "user": {
+        "title": "mylight150 - Cuenta",
+        "description": "Introduce las credenciales de tu cuenta de mylight150.",
+        "data": {
+          "username": "Nombre de usuario (correo electrónico)",
+          "password": "Contraseña"
+        }
+      },
+      "options": {
+        "title": "mylight150 - Ajustes",
+        "description": "",
+        "data": {
+          "update_interval": "Intervalo de actualización"
+        },
+        "data_description": {
+          "update_interval": "Minutos entre cada actualización desde la nube."
+        }
+      },
+      "reconfigure": {
+        "title": "mylight150 - Actualizar configuración",
+        "description": "Actualiza los ajustes de la cuenta **{username}**.",
+        "data": {
+          "password": "Contraseña"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opciones de mylight150",
+        "description": "",
+        "data": {
+          "update_interval": "Intervalo de actualización"
+        },
+        "data_description": {
+          "update_interval": "Minutos entre cada actualización desde la nube."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "solar_production": { "name": "Producción solar" },
+      "grid": { "name": "Potencia de red" },
+      "load": { "name": "Consumo" },
+      "msb_state": {
+        "name": "Estado de la batería virtual",
+        "state": {
+          "empty": "Vacía",
+          "charging": "Cargando",
+          "discharging": "Descargando",
+          "idle": "Inactiva",
+          "full": "Llena"
+        }
+      },
+      "msb_power": { "name": "Potencia de la batería virtual" },
+      "msb_autonomy": { "name": "Autonomía de la batería virtual" },
+      "msb_capacity": { "name": "Capacidad de la batería virtual" },
+      "msb_level": { "name": "Nivel de la batería virtual" },
+      "savings": { "name": "Ahorro mensual" },
+      "mb_autonomy": { "name": "Autonomía de la batería virtual" },
+      "mb_energy_charge": { "name": "Carga de la batería virtual" },
+      "mb_energy_conso_from_grid": { "name": "Consumo de energía de la red" },
+      "mb_energy_discharge": { "name": "Descarga de la batería virtual" },
+      "mb_last_update": { "name": "Última actualización de la batería virtual" },
+      "heatpump_mode": {
+        "name": "Modo de la caldera",
+        "state": {
+          "off": "Apagado",
+          "on": "Encendido"
+        }
+      },
+      "waterheater_mode": {
+        "name": "Modo del calentador de agua",
+        "state": {
+          "off": "Apagado",
+          "smart": "Smart",
+          "comfort": "Confort"
+        }
+      },
+      "evcharger_state": {
+        "name": "Estado del cargador de VE",
+        "state": {
+          "ready": "Listo",
+          "plugged": "Conectado",
+          "paused": "En pausa",
+          "charging": "Cargando"
+        }
+      },
+      "evcharger_charging_type": {
+        "name": "Tipo de carga del cargador de VE",
+        "state": {
+          "unplugged": "Desconectado",
+          "fast": "Rápida",
+          "solar": "Solar",
+          "offpeak": "Horas valle"
+        }
+      },
+      "energy_conso_from_solar": { "name": "Autoconsumo de energía solar" },
+      "energy_conso_from_msb": { "name": "Energía descargada de la batería virtual" },
+      "energy_conso_from_grid": { "name": "Consumo de energía de la red" },
+      "energy_consumption": { "name": "Consumo total de energía" },
+      "energy_option_evcharger": { "name": "Consumo de energía del cargador de VE" },
+      "energy_option_heatpump": { "name": "Consumo de energía de la caldera" },
+      "energy_option_waterheater": { "name": "Consumo de energía del calentador de agua" },
+      "energy_prod_from_solar": { "name": "Producción de energía solar" },
+      "energy_prod_to_msb": { "name": "Energía almacenada en la batería virtual" },
+      "energy_prod_to_grid": { "name": "Energía inyectada a la red" },
+      "evcharger_charging_consumption": { "name": "Consumo de la carga del cargador de VE" },
+      "evcharger_charging_cost": { "name": "Coste de la carga del cargador de VE" },
+      "evcharger_charging_moneypot": { "name": "Fondo de la carga del cargador de VE" },
+      "pricing_base": { "name": "Tarifa base" },
+      "pricing_peak": { "name": "Tarifa horas punta" },
+      "pricing_offpeak": { "name": "Tarifa horas valle" },
+      "subscription_power": { "name": "Potencia contratada" },
+      "pricing_mode": {
+        "name": "Modo de tarifa",
+        "state": {
+          "base": "Base",
+          "hphc": "Horas punta/valle",
+          "peak": "Horas punta",
+          "offpeak": "Horas valle"
+        }
+      },
+      "current_pricing": { "name": "Tarifa actual" },
+      "money_pot": { "name": "Saldo de la hucha" },
+      "money_pot_evcharger": { "name": "Fondo del cargador de VE" },
+      "money_pot_heatpump": { "name": "Fondo de la caldera" },
+      "money_pot_waterheater": { "name": "Fondo del calentador de agua" }
+    },
+    "binary_sensor": {
+      "option_encore": { "name": "Encore" },
+      "option_evcharger": { "name": "Cargador de VE" },
+      "option_heatpump": { "name": "Caldera" },
+      "option_mb": { "name": "MyBattery" },
+      "option_msb": { "name": "MySmartBattery" },
+      "option_msp": { "name": "MySmartPilot" },
+      "option_sunflex": { "name": "Sunflex" },
+      "option_waterheater": { "name": "Calentador de agua" }
+    }
+  }
+}
