@@ -111,6 +111,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Long term persistency: cumulative counters + closed periods bookkeeping
         self._totals = PersistentTotals(hass)
         self.hphc_schedule: list[dict] = []
+        self._pricing_data: dict[str, Any] = {}
         self._has_encore: bool = False  # Encore
         self._has_evcharger: bool = False  # EV Charger
         self._has_heatpump: bool = False  # Heat Pump
@@ -163,11 +164,13 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 parsed_data = await self._async_update_pricing_data()
                 if parsed_data:
                     data.update(parsed_data)
+                    self._pricing_data = parsed_data
                 # Update options
                 parsed_data = await self._async_update_options_data()
                 if parsed_data:
                     data.update(parsed_data)
             else:
+                data.update(self._pricing_data)
                 parsed_data = await self._async_update_options_sensors()
                 if parsed_data:
                     data.update(parsed_data)
@@ -267,6 +270,10 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         ) as err:
             _LOGGER.warning("Error while retrieving pricing data.")
             _LOGGER.debug(f"Error while retrieving pricing data: {err}")
+            return {}
+
+        if not subscriptionPrices:
+            _LOGGER.warning("No pricing data received, keeping the last known values.")
             return {}
 
         # Update pricing type
