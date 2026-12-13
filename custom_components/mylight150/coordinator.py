@@ -335,21 +335,26 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug(f"Error while updating pricing type: {err}")
             return {}
 
-        """
-        Update of HPHC schedule in self.hphc_schedule
-        Should be available from /v3_contract/options > "msb" > "schedule"
-        or from /v3/contract/energy-pricing > "breakdown"
-        Currently on error 500 from API, so commented out for now
-
-        # Update schedule table
+        # Update schedule data
+        _LOGGER.debug("Updating schedule data...")
         try:
-            schedule = _safe_get(data, "subscriptionPrices", "schedule", {})
-            self.hphc_schedule = schedule.get("breakdown", [])
+            data = await self._api.async_call_api("/v3/contract/energy-schedule")
+        except (
+            Mylight150AuthError,
+            Mylight150ApiError,
+            RequestException,
+            JSONDecodeError,
+        ) as err:
+            _LOGGER.warning("Error while retrieving schedule data.")
+            _LOGGER.debug(f"Error while retrieving schedule data: {err}")
+            return {}
+
+        try:
+            self.hphc_schedule = data.get("breakdown", [])
             _LOGGER.debug("peak/offpeak schedule loaded: %s", self.hphc_schedule)
         except (AttributeError, TypeError) as err:
             _LOGGER.warning("Error while retrieving pricing schedule.")
             _LOGGER.debug(f"Error while retrieving pricing schedule: {err}")
-        """
 
         return parsed
 
