@@ -48,7 +48,9 @@ async def _validate_credentials(
     api = Mylight150ApiClient(hass, username, password)
     try:
         # Try to connect to mylight using the given credentials
-        await api.async_login_test()
+        if not await api.async_login_test():
+            _LOGGER.info("Config flow: Connection test failed!")
+            return "invalid_credentials", DEFAULT_PRICING_TYPE
         _LOGGER.info("Config flow: Connection test successful!")
 
         # Use the open session to retrieve the pricing type

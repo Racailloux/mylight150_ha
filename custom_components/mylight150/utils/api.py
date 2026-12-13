@@ -87,15 +87,23 @@ class Mylight150ApiClient:
         _LOGGER.debug(f"Login test for account: {self._username}")
         try:
             # Test connection from from zero: avoid token validity checks
-            self._access_token = await self._async_login()
+            async with self._token_lock:
+                await self._async_login()
+            _LOGGER.debug("Test login successful!")
+            return True
+        except Mylight150AuthError:
+            raise
+        except Exception as err:
+            raise Mylight150AuthError(f"Login failed: {err}") from err
+
+
+        try:
+            # Test connection from zero: avoid token validity checks
+            async with self._token_lock:
+                await self._async_login()
             _LOGGER.debug("Login successful!")
-            _LOGGER.debug(
-                f"Access token validity: "
-                f"{datetime.fromtimestamp(self._token_expires_at, ZoneInfo('Europe/Paris')).strftime('%Y-%m-%d %H:%M:%S')} (Paris)) / "
-                f"Refresh token validity: "
-                f"{datetime.fromtimestamp(self._refresh_token_expires_at, ZoneInfo('Europe/Paris')).strftime('%Y-%m-%d %H:%M:%S')} (Paris))"
-            )
-            return self._access_token is not None
+            _LOGGER.debug(...)  # inchangé
+            return True
         except Mylight150AuthError:
             raise
         except Exception as err:
