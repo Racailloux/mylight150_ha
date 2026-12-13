@@ -8,7 +8,7 @@ LOGGER: Logger = getLogger(__package__)
 
 DOMAIN = "mylight150"
 DEFAULT_NAME = "mylight150"
-IDENTIFIER = "ML150"
+IDENTIFIER = "mylight150"
 
 # --- API ---
 API_URL = "https://mltcore-prd-apim.azure-api.net/me"

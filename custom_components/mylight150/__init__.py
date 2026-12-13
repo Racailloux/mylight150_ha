@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
@@ -82,7 +82,6 @@ async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> Non
     await hass.config_entries.async_reload(entry.entry_id)
 
 
-@callback
 async def _async_cleanup_orphan_devices(
     hass: HomeAssistant, entry: ConfigEntry, valid_identifiers: str | None
 ) -> None:
@@ -95,7 +94,7 @@ async def _async_cleanup_orphan_devices(
     expected = (DOMAIN, valid_identifiers)
 
     for device in devices:
-        if device.identifiers == expected:
+        if expected in device.identifiers:
             continue
 
         # Never delete a device that still has active entities
