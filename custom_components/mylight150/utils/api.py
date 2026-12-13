@@ -280,8 +280,8 @@ class Mylight150ApiClient:
             # No credentials sent yet: never an authentication error
             raise self._login_failure("Step 1", response, credentials_involved=False)
 
-        csrf_token = session.cookies.get("x-ms-cpim-csrf")
-        trans_token = session.cookies.get("x-ms-cpim-trans")
+        csrf_token = self._get_cookie(session, "x-ms-cpim-csrf")
+        trans_token = self._get_cookie(session, "x-ms-cpim-trans")
         if not csrf_token or not trans_token:
             _LOGGER.warning("Step 1 failed! Missing token")
             raise Mylight150ApiError("Step 1: Missing token")
@@ -344,6 +344,19 @@ class Mylight150ApiClient:
         params = parse_qs(fragment)
         auth_code = params.get("code", [None])[0]
         if not auth_code:
+            error = params.get("error", [None])[0]
+            if error:
+                _LOGGER.warning(
+                    f"Step 3 failed! The server returned the error '{error}'"
+                )
+                _LOGGER.debug(
+                    f"Error description: {params.get('error_description', [''])[0][:200]}"
+                )
+                if error in ("server_error", "temporarily_unavailable"):
+                    raise _TransientApiError(f"Step 3: server error '{error}'")
+                raise Mylight150AuthError(
+                    f"Step 3: '{error}' returned instead of an auth_code"
+                )
             _LOGGER.warning(
                 f"Step 3 failed! Missing auth_code in redirect URL: {redirect_url[:100]}..."
             )
@@ -390,6 +403,16 @@ class Mylight150ApiClient:
     async def async_close(self) -> None:
         """Close the long-lived API session (call on config entry unload)."""
         await self._hass.async_add_executor_job(self._session.close)
+
+    @staticmethod
+    def _get_cookie(session: Session, name: str) -> str | None:
+        """Return a cookie value, tolerating duplicates (same name on several domains/paths)."""
+        values = [cookie.value for cookie in session.cookies if cookie.name == name]
+        if len(values) > 1:
+            _LOGGER.debug(
+                f"Cookie {name} found {len(values)} times, using the last one"
+            )
+        return values[-1] if values else None
 
     def _login_failure(
         self, step: str, response, *, credentials_involved: bool
