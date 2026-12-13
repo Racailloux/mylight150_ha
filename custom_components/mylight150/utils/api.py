@@ -170,29 +170,6 @@ class Mylight150ApiClient:
                     return {}
         return {}
 
-    # Persistence methods
-    def restore_tokens(
-        self,
-        access_token: str,
-        refresh_token: str,
-        access_token_expires_at: int,
-        refresh_token_expires_at: int,
-    ) -> None:
-        """Restore tokens previously persisted in the HA config entry."""
-        self._access_token = access_token
-        self._refresh_token = refresh_token
-        self._token_expires_at = access_token_expires_at
-        self._refresh_token_expires_at = refresh_token_expires_at
-
-    def get_token_data(self) -> dict[str, Any]:
-        """Return token data suitable for persistence in the HA config entry."""
-        return {
-            "access_token": self._access_token,
-            "refresh_token": self._refresh_token,
-            "token_expires_at": self._token_expires_at,
-            "refresh_token_expires_at": self._refresh_token_expires_at,
-        }
-
     # OAuth2 PKCE login flow
     async def _async_login(self) -> str:
         """Call full B2C login through request in a executor thread."""
@@ -205,6 +182,13 @@ class Mylight150ApiClient:
             raise Mylight150ApiError(f"Login request failed: {err}") from err
 
     def _sync_login(self) -> str:
+        session = self._new_oauth_session()
+        try:
+            return self._login_flow(session)
+        finally:
+            session.close()
+
+    def _login_flow(self, session: Session) -> str:
         # Throwaway session: keeps B2C cookies isolated from API calls
         session = self._new_oauth_session()
 
@@ -341,6 +325,11 @@ class Mylight150ApiClient:
         _LOGGER.debug(f"Successful login for account: '{self._username}'.")
         return access_token
 
+    # Cleanup methods
+    async def async_close(self) -> None:
+        """Close the long-lived API session (call on config entry unload)."""
+        await self._hass.async_add_executor_job(self._session.close)
+
     # Token refresh methods
     async def _async_refresh_access_token(self) -> str:
         """Call refresh access token process through request in a executor thread."""
@@ -394,6 +383,29 @@ class Mylight150ApiClient:
 
         _LOGGER.debug(f"Token refreshed successfully for account: '{self._username}'")
         return access_token
+
+    # Persistence methods
+    def restore_tokens(
+        self,
+        access_token: str,
+        refresh_token: str,
+        access_token_expires_at: int,
+        refresh_token_expires_at: int,
+    ) -> None:
+        """Restore tokens previously persisted in the HA config entry."""
+        self._access_token = access_token
+        self._refresh_token = refresh_token
+        self._token_expires_at = access_token_expires_at
+        self._refresh_token_expires_at = refresh_token_expires_at
+
+    def get_token_data(self) -> dict[str, Any]:
+        """Return token data suitable for persistence in the HA config entry."""
+        return {
+            "access_token": self._access_token,
+            "refresh_token": self._refresh_token,
+            "token_expires_at": self._token_expires_at,
+            "refresh_token_expires_at": self._refresh_token_expires_at,
+        }
 
     def _update_time_offset(self, response) -> None:
         """Calcule le décalage entre l'heure locale et l'heure du serveur."""
