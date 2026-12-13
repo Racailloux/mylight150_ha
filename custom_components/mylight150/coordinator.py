@@ -218,7 +218,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             return data
 
         except Mylight150AuthError as err:
-            _LOGGER.warning(f"Authentification error: {err}", err)
+            _LOGGER.warning(f"Authentification error: {err}")
         except Mylight150ApiError as err:
             _LOGGER.warning(f"API error: {err}")
         return {}
