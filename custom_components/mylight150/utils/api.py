@@ -82,18 +82,13 @@ class Mylight150ApiClient:
 
     # Public interfaces
     async def async_login_test(self) -> bool:
-        """Full OAuth2 PKCE login flow. Returns True on success."""
+        """Full OAuth2 PKCE login flow. Returns True on success or Exception."""
         _LOGGER.debug(f"Login test for account: {self._username}")
-        try:
-            # Test connection from from zero: avoid token validity checks
-            async with self._token_lock:
-                await self._async_login()
-            _LOGGER.debug("Test login successful!")
-            return True
-        except Mylight150AuthError:
-            raise
-        except Exception as err:
-            raise Mylight150AuthError(f"Login failed: {err}") from err
+        # Test connection from from zero: avoid token validity checks
+        async with self._token_lock:
+            await self._async_login()
+        _LOGGER.debug("Test login successful!")
+        return True
 
     async def async_get_token(self) -> str:
         """Return a valid access token, or None if failed. Refreshing or re-logging if needed."""
@@ -243,13 +238,14 @@ class Mylight150ApiClient:
         if response.status_code != 200:
             _LOGGER.warning(f"Step 1 Response code: {response.status_code}")
             _LOGGER.debug(f"Response text: {response.text[:200]}")
-            raise Mylight150AuthError(f"Step 1 failed: {response.status_code}")
+            # No credentials sent yet: never an authentication error
+            raise self._login_failure("Step 1", response, credentials_involved=False)
 
         csrf_token = session.cookies.get("x-ms-cpim-csrf")
         trans_token = session.cookies.get("x-ms-cpim-trans")
         if not csrf_token or not trans_token:
             _LOGGER.warning("Step 1 failed! Missing token")
-            raise Mylight150AuthError("Step 1: Missing token")
+            raise Mylight150ApiError("Step 1: Missing token")
 
         # Step 2
         self_asserted_url = (
@@ -274,7 +270,7 @@ class Mylight150ApiClient:
         if response.status_code != 200:
             _LOGGER.warning(f"Step 2 failed! Response code: {response.status_code}")
             _LOGGER.debug(f"Response text: {response.text[:200]}")
-            raise Mylight150AuthError(f"Step 2 failed: {response.status_code}")
+            raise self._login_failure("Step 2", response, credentials_involved=True)
 
         # Step 3
         confirmation_url = (
@@ -297,14 +293,14 @@ class Mylight150ApiClient:
         if response.status_code != 302:
             _LOGGER.warning(f"Step 3 failed! Response code: {response.status_code}")
             _LOGGER.debug(f"Response text: {response.text[:200]}")
-            raise Mylight150AuthError(f"Step 3 failed: got {response.status_code}")
+            raise self._login_failure("Step 3", response, credentials_involved=True)
 
         redirect_url = response.headers.get("Location", "")
         if "#" not in redirect_url:
             _LOGGER.warning(
                 f"Step 3 failed! No fragment in redirect URL: {redirect_url[:100]}..."
             )
-            raise Mylight150AuthError("Step 3: Missing fragment in redirect URL")
+            raise Mylight150ApiError("Step 3: Missing fragment in redirect URL")
         fragment = redirect_url.split("#", 1)[1]
         params = parse_qs(fragment)
         auth_code = params.get("code", [None])[0]
@@ -331,7 +327,7 @@ class Mylight150ApiClient:
         if response.status_code != 200:
             _LOGGER.warning(f"Step 4 failed! Response code: {response.status_code}")
             _LOGGER.debug(f"Response text: {response.text[:200]}")
-            raise Mylight150AuthError(f"Step 4 failed: {response.status_code}")
+            raise self._login_failure("Step 4", response, credentials_involved=True)
 
         # Use HTTP response to calculate the time offset between local and server time
         self._update_time_offset(response)
@@ -355,6 +351,19 @@ class Mylight150ApiClient:
     async def async_close(self) -> None:
         """Close the long-lived API session (call on config entry unload)."""
         await self._hass.async_add_executor_job(self._session.close)
+
+    def _login_failure(
+        self, step: str, response, *, credentials_involved: bool
+    ) -> Exception:
+        """Classify a failed login step: server-side problem or rejected credentials."""
+        status = response.status_code
+        if status == 429 or status >= 500:
+            return _TransientApiError(
+                f"{step} failed: {status}", self._parse_retry_after(response)
+            )
+        if credentials_involved:
+            return Mylight150AuthError(f"{step} failed: {status}")
+        return Mylight150ApiError(f"{step} failed: {status}")
 
     # Token refresh methods
     async def _async_refresh_access_token(self) -> str:
