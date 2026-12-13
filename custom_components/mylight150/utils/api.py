@@ -8,6 +8,7 @@ import email.utils
 import hashlib
 import logging
 import secrets
+import time
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import parse_qs
@@ -40,6 +41,9 @@ USER_AGENT = (
 
 # Access token lifetime (seconds)
 DEFAULT_TOKEN_LIFETIME = 3600.0
+
+# Pause (seconds) before trying to log in again after a failed login/refresh
+LOGIN_COOLDOWN = 120.0
 
 # API call retry policy (1 try & 1 retry)
 RETRY_DELAY = 2.0  # seconds to wait before the retry
@@ -79,6 +83,9 @@ class Mylight150ApiClient:
         self._token_expires_at: float = 0.0
         self._refresh_token_expires_at: float = 0.0
         self._token_lock = asyncio.Lock()
+        # Login suspension after a failed login/refresh (time.monotonic() deadline)
+        self._login_blocked_until = 0.0
+        self._login_block_error: Mylight150AuthError | Mylight150ApiError | None = None
 
     # Public interfaces
     async def async_login_test(self) -> bool:
@@ -112,18 +119,50 @@ class Mylight150ApiClient:
             )
             return self._access_token
 
-        # Access token expired, check if refresh token is still valid
-        if self._refresh_token and self._refresh_token_expires_at > (
-            now + self._time_offset
-        ):
-            _LOGGER.debug(
-                "Access token expired but refresh token still available, refreshing..."
-            )
-            return await self._async_refresh_access_token()
+        # A new token is needed: fail fast if a recent login/refresh failed
+        self._raise_if_login_suspended()
 
-        # Everything expired, do a full OAuth2 PKCE login
-        _LOGGER.debug("No valid token, performing full login...")
-        return await self._async_login()
+        try:
+            # Access token expired, check if refresh token is still valid
+            if self._refresh_token and self._refresh_token_expires_at > (
+                now + self._time_offset
+            ):
+                _LOGGER.debug(
+                    "Access token expired but refresh token still available, refreshing..."
+                )
+                token = await self._async_refresh_access_token()
+            else:
+                # Everything expired, do a full OAuth2 PKCE login
+                _LOGGER.debug("No valid token, performing full login...")
+                token = await self._async_login()
+        except (Mylight150AuthError, Mylight150ApiError) as err:
+            self._suspend_login(err)
+            raise
+
+        self._login_blocked_until = 0.0
+        self._login_block_error = None
+        return token
+
+    def _raise_if_login_suspended(self) -> None:
+        """Fail fast, without any request, while a recent failure is cooling down."""
+        err = self._login_block_error
+        remaining = self._login_blocked_until - time.monotonic()
+        if err is None or remaining <= 0:
+            return
+        message = f"Login suspended for {remaining:.0f}s after: {err}"
+        if isinstance(err, Mylight150AuthError):
+            raise Mylight150AuthError(message)
+        raise Mylight150ApiError(message)
+
+    def _suspend_login(self, err: Mylight150AuthError | Mylight150ApiError) -> None:
+        """Remember a failed login/refresh and suspend new attempts for LOGIN_COOLDOWN."""
+        self._login_blocked_until = time.monotonic() + LOGIN_COOLDOWN
+        self._login_block_error = err
+        if isinstance(err, Mylight150AuthError):
+            _LOGGER.warning(
+                f"Login rejected: {err}. Next attempt in {LOGIN_COOLDOWN:.0f}s at the "
+                "earliest, check the account credentials."
+            )
 
     async def async_call_api(self, endpoint: str) -> dict[str, Any]:
         """Call API endpoint through request in a executor thread (1 try & 1 retry)."""
