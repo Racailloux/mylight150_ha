@@ -356,7 +356,9 @@ class Mylight150ApiClient:
         if returned_state is None:
             _LOGGER.debug("Step 3: no state returned by the server")
         elif returned_state != state:
-            _LOGGER.warning("Step 3 failed! The state returned does not match the request")
+            _LOGGER.warning(
+                "Step 3 failed! The state returned does not match the request"
+            )
             raise Mylight150ApiError("Step 3: state mismatch in redirect URL")
         auth_code = params.get("code", [None])[0]
         if not auth_code:
