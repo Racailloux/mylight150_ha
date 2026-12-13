@@ -264,13 +264,15 @@ class Mylight150ApiClient:
         )
 
         # Step 1
+        state = secrets.token_urlsafe(16)
         form_url = (
             f"{OAUTH_URL}/oauth2/v2.0/authorize?"
             f"client_id={OAUTH_CLIENT_ID}&"
             f"scope={OAUTH_SCOPE.replace(' ', '+')}&"
             f"redirect_uri={OAUTH_REDIRECT_URI}&"
             f"response_type=code&response_mode=fragment&"
-            f"code_challenge={code_challenge}&code_challenge_method=S256"
+            f"code_challenge={code_challenge}&code_challenge_method=S256&"
+            f"state={state}"
         )
 
         response = session.get(form_url, timeout=LOGIN_TIMEOUT)
@@ -342,6 +344,12 @@ class Mylight150ApiClient:
             raise Mylight150ApiError("Step 3: Missing fragment in redirect URL")
         fragment = redirect_url.split("#", 1)[1]
         params = parse_qs(fragment)
+        returned_state = params.get("state", [None])[0]
+        if returned_state is None:
+            _LOGGER.debug("Step 3: no state returned by the server")
+        elif returned_state != state:
+            _LOGGER.warning("Step 3 failed! The state returned does not match the request")
+            raise Mylight150ApiError("Step 3: state mismatch in redirect URL")
         auth_code = params.get("code", [None])[0]
         if not auth_code:
             error = params.get("error", [None])[0]
