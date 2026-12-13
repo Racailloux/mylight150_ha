@@ -49,7 +49,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Cleanup all historical devices (old identifier) associated with this config entry
     await _async_cleanup_orphan_devices(hass, entry, IDENTIFIER)
 
-    # Storing coordinator into hass.data to be acccessible from sensor.py
+    # Storing coordinator into hass.data to be accessible from sensor.py
     hass.data.setdefault(DOMAIN, {})
     hass.data[DOMAIN][entry.entry_id] = coordinator
 
@@ -78,7 +78,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Called when any option changed (refresh delay time, etc.)"""
-    _LOGGER.debug("Mofidied options, reloading integration.")
+    _LOGGER.debug("Modified options, reloading integration.")
     await hass.config_entries.async_reload(entry.entry_id)
 
 
