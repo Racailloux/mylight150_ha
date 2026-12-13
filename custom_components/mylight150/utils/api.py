@@ -32,6 +32,13 @@ _LOGGER = logging.getLogger(__name__)
 # Used for every login/refresh request (connect, read) timeout in seconds.
 LOGIN_TIMEOUT = (10, 30)
 
+# User-Agent sent on every OAuth exchange (login/refresh).
+USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/120.0.0.0 Safari/537.36"
+)
+
 
 class Mylight150AuthError(Exception):
     """Raised when authentication fails (bad credentials, expired tokens...)."""
@@ -49,6 +56,7 @@ class Mylight150ApiClient:
         self._username = username
         self._password = password
         self._time_offset = 0.0
+        # Long-lived session, used ONLY by API calls
         self._session: Session = Session()
         # Token & token expiration storage
         self._access_token: str | None = None
@@ -197,13 +205,8 @@ class Mylight150ApiClient:
             raise Mylight150ApiError(f"Login request failed: {err}") from err
 
     def _sync_login(self) -> str:
-        # New connection, recreate a new session
-        self._session = Session()
-        self._session.headers.update(
-            {
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-            }
-        )
+        # Throwaway session: keeps B2C cookies isolated from API calls
+        session = self._new_oauth_session()
 
         # PKCE
         code_verifier = secrets.token_urlsafe(64)
@@ -223,14 +226,14 @@ class Mylight150ApiClient:
             f"code_challenge={code_challenge}&code_challenge_method=S256"
         )
 
-        response = self._session.get(form_url, timeout=LOGIN_TIMEOUT)
+        response = session.get(form_url, timeout=LOGIN_TIMEOUT)
         if response.status_code != 200:
             _LOGGER.warning(f"Step 1 Response code: {response.status_code}")
             _LOGGER.debug(f"Response text: {response.text[:200]}")
             raise Mylight150AuthError(f"Step 1 failed: {response.status_code}")
 
-        csrf_token = self._session.cookies.get("x-ms-cpim-csrf")
-        trans_token = self._session.cookies.get("x-ms-cpim-trans")
+        csrf_token = session.cookies.get("x-ms-cpim-csrf")
+        trans_token = session.cookies.get("x-ms-cpim-trans")
         if not csrf_token or not trans_token:
             _LOGGER.warning("Step 1 failed! Missing token")
             raise Mylight150AuthError("Step 1: Missing token")
@@ -252,7 +255,7 @@ class Mylight150ApiClient:
             "password": self._password,
         }
 
-        response = self._session.post(
+        response = session.post(
             self_asserted_url, data=data, headers=headers, timeout=LOGIN_TIMEOUT
         )
         if response.status_code != 200:
@@ -272,7 +275,7 @@ class Mylight150ApiClient:
             "x-ms-cpim-trans": trans_token,
         }
 
-        response = self._session.get(
+        response = session.get(
             confirmation_url,
             headers=headers,
             allow_redirects=False,
@@ -309,7 +312,7 @@ class Mylight150ApiClient:
             "redirect_uri": OAUTH_REDIRECT_URI,
         }
 
-        response = self._session.post(
+        response = session.post(
             token_url, data=data, allow_redirects=False, timeout=LOGIN_TIMEOUT
         )
         if response.status_code != 200:
@@ -361,7 +364,8 @@ class Mylight150ApiClient:
             "scope": OAUTH_SCOPE,
         }
 
-        response = self._session.post(
+        session = self._new_oauth_session()
+        response = session.post(
             url, data=data, allow_redirects=False, timeout=LOGIN_TIMEOUT
         )
         if response.status_code != 200:
@@ -410,3 +414,10 @@ class Mylight150ApiClient:
                 offset,
             )
         self._time_offset = offset
+
+    @staticmethod
+    def _new_oauth_session() -> Session:
+        """Return a throwaway session for ONE OAuth exchange (never stored)."""
+        session = Session()
+        session.headers.update({"User-Agent": USER_AGENT})
+        return session
