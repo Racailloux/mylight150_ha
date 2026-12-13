@@ -112,6 +112,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._totals = PersistentTotals(hass)
         self.hphc_schedule: list[dict] = []
         self._pricing_data: dict[str, Any] = {}
+        self._options_loaded: bool = False
         self._has_encore: bool = False  # Encore
         self._has_evcharger: bool = False  # EV Charger
         self._has_heatpump: bool = False  # Heat Pump
@@ -212,13 +213,14 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                     if parsed_data:
                         data.update(parsed_data)
 
-            # Update date after having updated all dependent data
-            self._last_refresh_date = dt_util.now().date()
+            # Update date only once options and pricing are known
+            if self._options_loaded and self._pricing_data:
+                self._last_refresh_date = dt_util.now().date()
 
             return data
 
         except Mylight150AuthError as err:
-            _LOGGER.warning(f"Authentification error: {err}")
+            _LOGGER.warning(f"Authentication error: {err}")
         except Mylight150ApiError as err:
             _LOGGER.warning(f"API error: {err}")
         return {}
@@ -355,6 +357,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_options_data(self) -> dict[str, Any]:
         """Fetch options data."""
         _LOGGER.debug("Updating options data...")
+        self._options_loaded = False
 
         try:
             data = await self._api.async_call_api("/v3/contract/options")
@@ -378,6 +381,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug(
                 f"Options data retrieved: MB={self._has_mb}, MSB={self._has_msb}, myBatteryWithEms={self._has_mbwe}, MSC={self._has_msc}, MSH={self._has_msh}, MSP={self._has_msp}, Encore={self._has_encore}, Sunflex={self._has_sunflex}"
             )
+            self._options_loaded = True
 
         except (
             Mylight150AuthError,
@@ -414,6 +418,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 RequestException,
                 JSONDecodeError,
             ) as err:
+                self._options_loaded = False
                 _LOGGER.warning("Error while retrieving contract options data.")
                 _LOGGER.debug(f"Error while retrieving contract options data: {err}")
 
@@ -521,20 +526,16 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
     # Fetch MyBattery energy production and consumption data for a given date
     async def _async_get_mb_energy_year(self, year: int) -> dict[str, float] | None:
         """Production + consumption for a period, or None if either call failed."""
-        values: dict[str, Any] = {}
-        data = await self._async_get_mb_consumption_data(year)
-        if data:
-            values.update(data)
-            data = await self._async_get_mb_injection_data(year)
-            if data:
-                values.update(data)
-        if values is None:
-            _LOGGER.warning(f"Energies of {year} not available.")
+        consumption = await self._async_get_mb_consumption_data(year)
+        if consumption is None:
             return None
-        return values
+        injection = await self._async_get_mb_injection_data(year)
+        if injection is None:
+            return None
+        return {**consumption, **injection}
 
     # Fetch yearly data for MB consumption
-    async def _async_get_mb_consumption_data(self, year: int) -> dict[str, Any]:
+    async def _async_get_mb_consumption_data(self, year: int) -> dict[str, Any] | None:
         """Fetch all energy data from /v3/mb/dso/consumption/history endpoints."""
         try:
             data = await self._api.async_call_api(
@@ -557,10 +558,10 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug(
                 f"Error while retrieving MyBattery virtual battery data: {err}"
             )
-        return {}
+        return None
 
     # Fetch yearly data for MB injection
-    async def _async_get_mb_injection_data(self, year: int) -> dict[str, Any]:
+    async def _async_get_mb_injection_data(self, year: int) -> dict[str, Any] | None:
         """Fetch all energy data from /v3/mb/dso/injection/history endpoints."""
         try:
             data = await self._api.async_call_api(
@@ -588,7 +589,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug(
                 f"Error while retrieving MyBattery virtual battery data: {err}"
             )
-        return {}
+        return None
 
     # Fetch instant data for MSB live measures
     async def _async_update_msb_measures_data(self) -> dict[str, Any]:
@@ -717,17 +718,15 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
     # Fetch MySmartBattery energy production and consumption data for a given date
     async def _async_get_msb_energy_day(self, start: date) -> dict[str, float] | None:
         """Production + consumption for a period, or None if either call failed."""
-        values: dict[str, Any] = {}
-        data = await self._async_get_msb_energy_production_days(start.isoformat())
-        if data:
-            values.update(data)
-            data = await self._async_get_msb_energy_consumption_days(start.isoformat())
-            if data:
-                values.update(data)
-        if values is None:
-            _LOGGER.warning("Energies of %s not available, will retry.", start)
+        production = await self._async_get_msb_energy_production_days(start.isoformat())
+        if production is None:
             return None
-        return values
+        consumption = await self._async_get_msb_energy_consumption_days(
+            start.isoformat()
+        )
+        if consumption is None:
+            return None
+        return {**production, **consumption}
 
     # Fetch MySmartBattery energy production data for a given date and number of days
     async def _async_get_msb_energy_production_days(
