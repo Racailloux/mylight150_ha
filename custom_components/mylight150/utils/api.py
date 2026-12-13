@@ -11,7 +11,7 @@ import secrets
 import time
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, quote_plus, urlencode
 
 from homeassistant.core import HomeAssistant
 from requests import Session
@@ -265,14 +265,18 @@ class Mylight150ApiClient:
 
         # Step 1
         state = secrets.token_urlsafe(16)
-        form_url = (
-            f"{OAUTH_URL}/oauth2/v2.0/authorize?"
-            f"client_id={OAUTH_CLIENT_ID}&"
-            f"scope={OAUTH_SCOPE.replace(' ', '+')}&"
-            f"redirect_uri={OAUTH_REDIRECT_URI}&"
-            f"response_type=code&response_mode=fragment&"
-            f"code_challenge={code_challenge}&code_challenge_method=S256&"
-            f"state={state}"
+        form_url = self._build_url(
+            f"{OAUTH_URL}/oauth2/v2.0/authorize",
+            {
+                "client_id": OAUTH_CLIENT_ID,
+                "scope": OAUTH_SCOPE,
+                "redirect_uri": OAUTH_REDIRECT_URI,
+                "response_type": "code",
+                "response_mode": "fragment",
+                "code_challenge": code_challenge,
+                "code_challenge_method": "S256",
+                "state": state,
+            },
         )
 
         response = session.get(form_url, timeout=LOGIN_TIMEOUT)
@@ -289,9 +293,9 @@ class Mylight150ApiClient:
             raise Mylight150ApiError("Step 1: Missing token")
 
         # Step 2
-        self_asserted_url = (
-            f"{OAUTH_URL}/SelfAsserted?"
-            f"tx=StateProperties={trans_token}&p={OAUTH_POLICY_NAME}"
+        self_asserted_url = self._build_url(
+            f"{OAUTH_URL}/SelfAsserted",
+            {"tx": f"StateProperties={trans_token}", "p": OAUTH_POLICY_NAME},
         )
         headers = {
             "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
@@ -314,11 +318,15 @@ class Mylight150ApiClient:
             raise self._login_failure("Step 2", response, credentials_involved=True)
 
         # Step 3
-        confirmation_url = (
-            f"{OAUTH_URL}/api/CombinedSigninAndSignup/confirmed?"
-            f"rememberMe=true&csrf_token={csrf_token}&"
-            f"tx=StateProperties={trans_token}&"
-            f"p={OAUTH_POLICY_NAME}&diags="
+        confirmation_url = self._build_url(
+            f"{OAUTH_URL}/api/CombinedSigninAndSignup/confirmed",
+            {
+                "rememberMe": "true",
+                "csrf_token": csrf_token,
+                "tx": f"StateProperties={trans_token}",
+                "p": OAUTH_POLICY_NAME,
+                "diags": "",
+            },
         )
         headers = {
             "X-CSRF-TOKEN": csrf_token,
@@ -411,6 +419,15 @@ class Mylight150ApiClient:
     async def async_close(self) -> None:
         """Close the long-lived API session (call on config entry unload)."""
         await self._hass.async_add_executor_job(self._session.close)
+
+    @staticmethod
+    def _build_url(base: str, params: dict[str, str]) -> str:
+        """Build a URL with an encoded query string.
+
+        ':', '/' and '=' stay readable (redirect_uri, StateProperties=...), anything
+        else that is special in a query string (&, +, #, %, spaces) is encoded.
+        """
+        return f"{base}?{urlencode(params, quote_via=quote_plus, safe=':/=')}"
 
     @staticmethod
     def _get_cookie(session: Session, name: str) -> str | None:
