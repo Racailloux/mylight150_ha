@@ -147,6 +147,7 @@ class Mylight150ApiClient:
             ),
         }
 
+        status = None
         for attempt in range(2):  # 1 try & 1 retry
             try:
                 response = self._session.get(url, headers=headers, timeout=15)
@@ -155,7 +156,8 @@ class Mylight150ApiClient:
                 _LOGGER.warning(
                     f"API request failed ({response.status_code}) on {endpoint}"
                 )
-                return {}
+                status = response.status_code
+                break
             except (
                 Mylight150AuthError,
                 Mylight150ApiError,
@@ -167,8 +169,12 @@ class Mylight150ApiClient:
                     )
                 else:
                     _LOGGER.warning(f"Attempt 2 failed on {endpoint}: {err}")
-                    return {}
-        return {}
+                    raise Mylight150ApiError(
+                        f"Request failed on {endpoint}: {err}"
+                    ) from err
+        if status == 401:
+            raise Mylight150AuthError(f"API rejected the token on {endpoint}")
+        raise Mylight150ApiError(f"API error {status} on {endpoint}")
 
     # OAuth2 PKCE login flow
     async def _async_login(self) -> str:
