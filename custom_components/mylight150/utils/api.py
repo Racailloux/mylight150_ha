@@ -11,7 +11,6 @@ import secrets
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import parse_qs
-from zoneinfo import ZoneInfo
 
 from homeassistant.core import HomeAssistant
 from requests import Session
@@ -90,19 +89,6 @@ class Mylight150ApiClient:
             async with self._token_lock:
                 await self._async_login()
             _LOGGER.debug("Test login successful!")
-            return True
-        except Mylight150AuthError:
-            raise
-        except Exception as err:
-            raise Mylight150AuthError(f"Login failed: {err}") from err
-
-
-        try:
-            # Test connection from zero: avoid token validity checks
-            async with self._token_lock:
-                await self._async_login()
-            _LOGGER.debug("Login successful!")
-            _LOGGER.debug(...)  # inchangé
             return True
         except Mylight150AuthError:
             raise
