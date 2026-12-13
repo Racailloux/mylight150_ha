@@ -393,10 +393,19 @@ class Mylight150ApiClient:
         finally:
             session.close()
         if response.status_code != 200:
+            if response.status_code == 429 or response.status_code >= 500:
+                # Server-side problem: keep the refresh token
+                raise _TransientApiError(
+                    f"Token refresh failed ({response.status_code})",
+                    self._parse_retry_after(response),
+                )
             _LOGGER.debug(
-                f"Token refresh failed ({response.status_code}), will try a full login."
+                f"Token refresh rejected ({response.status_code}), will try a full login."
             )
             _LOGGER.debug(f"Response text: {response.text[:200]}")
+            # The refresh token is no longer usable: forget it
+            self._refresh_token = None
+            self._refresh_token_expires_at = 0.0
             return self._sync_login()
 
         # Keep the server clock offset fresh (also measured on every refresh)
@@ -480,7 +489,9 @@ class Mylight150ApiClient:
         refresh_token = token_data.get("refresh_token")
         if isinstance(refresh_token, str) and refresh_token:
             self._refresh_token = refresh_token
-        refresh_expires_in = self._to_seconds(token_data.get("refresh_token_expires_in"))
+        refresh_expires_in = self._to_seconds(
+            token_data.get("refresh_token_expires_in")
+        )
         if refresh_expires_in is not None:
             self._refresh_token_expires_at = not_before + refresh_expires_in
 
