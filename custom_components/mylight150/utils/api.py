@@ -39,6 +39,9 @@ USER_AGENT = (
     "Chrome/120.0.0.0 Safari/537.36"
 )
 
+# Access token lifetime (seconds)
+DEFAULT_TOKEN_LIFETIME = 3600.0
+
 # API call retry policy (1 try & 1 retry)
 RETRY_DELAY = 2.0  # seconds to wait before the retry
 RETRY_AFTER_MAX = 10.0  # cap (seconds) applied to a Retry-After header
@@ -339,21 +342,18 @@ class Mylight150ApiClient:
         # Use HTTP response to calculate the time offset between local and server time
         self._update_time_offset(response)
 
-        token_data = response.json()
+        token_data = self._parse_token_response(response)
         access_token = token_data.get("access_token")
-        if not access_token:
+        if not access_token or not isinstance(access_token, str):
             _LOGGER.warning(
                 f"Step 4 failed! Missing access_token in response: {str(token_data)[:100]}..."
             )
             raise Mylight150AuthError("Step 4: Missing access_token in response")
 
-        self._access_token = access_token
-        self._refresh_token = token_data.get("refresh_token")
-        not_before = float(token_data.get("not_before", 0))
-        self._token_expires_at = not_before + int(token_data.get("expires_in", 3600))
-        self._refresh_token_expires_at = not_before + int(
-            token_data.get("refresh_token_expires_in", 0)
-        )
+        # Full login: forget the previous refresh token before storing the new one
+        self._refresh_token = None
+        self._refresh_token_expires_at = 0.0
+        self._store_token_response(token_data)
         _LOGGER.debug(f"Successful login for account: '{self._username}'.")
         return access_token
 
@@ -399,22 +399,19 @@ class Mylight150ApiClient:
             _LOGGER.debug(f"Response text: {response.text[:200]}")
             return self._sync_login()
 
-        token_data = response.json()
+        # Keep the server clock offset fresh (also measured on every refresh)
+        self._update_time_offset(response)
+
+        token_data = self._parse_token_response(response)
         access_token = token_data.get("access_token")
 
-        if not access_token:
+        if not access_token or not isinstance(access_token, str):
             _LOGGER.debug(
                 f"Access token not found during refresh, will trying a full login. : {str(token_data)[:100]}..."
             )
             return self._sync_login()
 
-        self._access_token = access_token
-        self._refresh_token = token_data.get("refresh_token", self._refresh_token)
-        not_before = float(token_data.get("not_before", 0))
-        self._token_expires_at = not_before + int(token_data.get("expires_in", 3600))
-        self._refresh_token_expires_at = not_before + int(
-            token_data.get("refresh_token_expires_in", 0)
-        )
+        self._store_token_response(token_data)
 
         _LOGGER.debug(f"Token refreshed successfully for account: '{self._username}'")
         return access_token
@@ -446,21 +443,64 @@ class Mylight150ApiClient:
         """Calcule le décalage entre l'heure locale et l'heure du serveur."""
         date_header = response.headers.get("Date")
         if not date_header:
-            self._time_offset = 0.0
-            return
+            return  # Keep the last known offset
 
-        server_time = email.utils.parsedate_to_datetime(date_header)
+        try:
+            server_time = email.utils.parsedate_to_datetime(date_header)
+        except (TypeError, ValueError):
+            _LOGGER.debug("Unreadable Date header, keeping last clock offset.")
+            return
+        if server_time.tzinfo is None:
+            server_time = server_time.replace(tzinfo=UTC)
+
         local_time = datetime.now(UTC)
         offset = (server_time - local_time).total_seconds()
         _LOGGER.debug("Clock offset measured: %.1f seconds. ", offset)
 
-        if abs(offset) > 10:  # More than 10 seconds offset is considered significant
+        # Warn only when the offset becomes significant
+        if abs(offset) > 10 and abs(self._time_offset) <= 10:
             _LOGGER.warning(
                 "mylight150: Clock offset detected: %.1f seconds. "
                 "Check your Home Assistant system time.",
                 offset,
             )
         self._time_offset = offset
+
+    # Store tokens and expirations from a token response
+    def _store_token_response(self, token_data: dict[str, Any]) -> None:
+        # Server time = local clock corrected by the measured offset
+        now_server = datetime.now(UTC).timestamp() + self._time_offset
+        not_before = self._to_seconds(token_data.get("not_before")) or now_server
+
+        self._access_token = token_data["access_token"]
+        self._token_expires_at = not_before + (
+            self._to_seconds(token_data.get("expires_in")) or DEFAULT_TOKEN_LIFETIME
+        )
+
+        refresh_token = token_data.get("refresh_token")
+        if isinstance(refresh_token, str) and refresh_token:
+            self._refresh_token = refresh_token
+        refresh_expires_in = self._to_seconds(token_data.get("refresh_token_expires_in"))
+        if refresh_expires_in is not None:
+            self._refresh_token_expires_at = not_before + refresh_expires_in
+
+    @staticmethod
+    def _to_seconds(value: Any) -> float | None:
+        """Return value as a finite, non-negative number of seconds, else None."""
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return None
+        return number if 0 <= number < float("inf") else None
+
+    @staticmethod
+    def _parse_token_response(response) -> dict[str, Any]:
+        """Return the /token JSON body as a dict ({} if it is not valid JSON object)."""
+        try:
+            token_data = response.json()
+        except ValueError:
+            return {}
+        return token_data if isinstance(token_data, dict) else {}
 
     @staticmethod
     def _new_oauth_session() -> Session:
