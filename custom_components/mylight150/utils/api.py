@@ -145,9 +145,7 @@ class Mylight150ApiClient:
                     self._sync_call_api, endpoint, token
                 )
             except Mylight150AuthError as err:
-                # The API rejected this token: forget it so the next token request
-                # refreshes it or logs in again (unless another call already renewed it).
-                # COIN COIN
+                # The API rejected this token: invalidate it and retry with a fresh token
                 async with self._token_lock:
                     if self._access_token == token:
                         self._access_token = None
@@ -393,7 +391,7 @@ class Mylight150ApiClient:
                 url, data=data, allow_redirects=False, timeout=LOGIN_TIMEOUT
             )
         finally:
-            session.close()  # COIN COIN
+            session.close()
         if response.status_code != 200:
             _LOGGER.debug(
                 f"Token refresh failed ({response.status_code}), will try a full login."
