@@ -32,8 +32,8 @@ _LOGGER = logging.getLogger(__name__)
 # Used for every login/refresh request (connect, read) timeout in seconds.
 LOGIN_TIMEOUT = (10, 30)
 
-# User-Agent sent on every OAuth exchange (login/refresh).
-USER_AGENT = (
+# User-Agent sent on OAuth exchange
+API_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
     "Chrome/120.0.0.0 Safari/537.36"
@@ -140,11 +140,7 @@ class Mylight150ApiClient:
             "Origin": OAUTH_REDIRECT_URI,
             "Referer": OAUTH_REDIRECT_URI,
             "X-client-Type": "Web",
-            "User-Agent": (
-                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                "AppleWebKit/537.36 (KHTML, like Gecko) "
-                "Chrome/120.0.0.0 Safari/537.36"
-            ),
+            "User-Agent": API_USER_AGENT,
         }
 
         status = None
@@ -437,5 +433,5 @@ class Mylight150ApiClient:
     def _new_oauth_session() -> Session:
         """Return a throwaway session for ONE OAuth exchange (never stored)."""
         session = Session()
-        session.headers.update({"User-Agent": USER_AGENT})
+        session.headers.update({"User-Agent": API_USER_AGENT})
         return session
