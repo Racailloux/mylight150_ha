@@ -425,29 +425,6 @@ class Mylight150ApiClient:
         _LOGGER.debug(f"Token refreshed successfully for account: '{self._username}'")
         return access_token
 
-    # Persistence methods
-    def restore_tokens(
-        self,
-        access_token: str,
-        refresh_token: str,
-        access_token_expires_at: int,
-        refresh_token_expires_at: int,
-    ) -> None:
-        """Restore tokens previously persisted in the HA config entry."""
-        self._access_token = access_token
-        self._refresh_token = refresh_token
-        self._token_expires_at = access_token_expires_at
-        self._refresh_token_expires_at = refresh_token_expires_at
-
-    def get_token_data(self) -> dict[str, Any]:
-        """Return token data suitable for persistence in the HA config entry."""
-        return {
-            "access_token": self._access_token,
-            "refresh_token": self._refresh_token,
-            "token_expires_at": self._token_expires_at,
-            "refresh_token_expires_at": self._refresh_token_expires_at,
-        }
-
     def _update_time_offset(self, response) -> None:
         """Calcule le décalage entre l'heure locale et l'heure du serveur."""
         date_header = response.headers.get("Date")
