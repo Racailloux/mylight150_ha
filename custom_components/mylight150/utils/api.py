@@ -39,6 +39,11 @@ API_USER_AGENT = (
     "Chrome/120.0.0.0 Safari/537.36"
 )
 
+# API call retry policy (1 try & 1 retry)
+RETRY_DELAY = 2.0  # seconds to wait before the retry
+RETRY_AFTER_MAX = 10.0  # cap (seconds) applied to a Retry-After header
+TRANSIENT_STATUSES = {429, 502, 503, 504}  # HTTP statuses worth a retry
+
 
 class Mylight150AuthError(Exception):
     """Raised when authentication fails (bad credentials, expired tokens...)."""
@@ -46,6 +51,14 @@ class Mylight150AuthError(Exception):
 
 class Mylight150ApiError(Exception):
     """Raised when an API call fails."""
+
+
+class _TransientApiError(Mylight150ApiError):
+    """Temporary failure worth one retry (network error, 429, 502-504)."""
+
+    def __init__(self, message: str, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 class Mylight150ApiClient:
@@ -121,17 +134,42 @@ class Mylight150ApiClient:
         return await self._async_login()
 
     async def async_call_api(self, endpoint: str) -> dict[str, Any]:
-        """Call API endpoint through request in a executor thread."""
+        """Call API endpoint through request in a executor thread (1 try & 1 retry)."""
         _LOGGER.debug(
             f"Starting async API call for endpoint {endpoint} (account {self._username})"
         )
-        token = await self.async_get_token()
-        return await self._hass.async_add_executor_job(
-            self._sync_call_api, endpoint, token
-        )
+        for attempt in range(2):  # 1 try & 1 retry
+            token = await self.async_get_token()  # fresh token on each attempt
+            try:
+                return await self._hass.async_add_executor_job(
+                    self._sync_call_api, endpoint, token
+                )
+            except Mylight150AuthError as err:
+                # The API rejected this token: forget it so the next token request
+                # refreshes it or logs in again (unless another call already renewed it).
+                # COIN COIN
+                async with self._token_lock:
+                    if self._access_token == token:
+                        self._access_token = None
+                        self._token_expires_at = 0.0
+                if attempt == 1:
+                    _LOGGER.warning(f"API call failed on {endpoint}: {err}")
+                    raise
+                _LOGGER.debug(
+                    f"Token rejected on {endpoint}, retrying with a fresh token"
+                )
+            except _TransientApiError as err:
+                if attempt == 1:
+                    _LOGGER.warning(f"API call failed on {endpoint}: {err}")
+                    raise
+                delay = min(err.retry_after or RETRY_DELAY, RETRY_AFTER_MAX)
+                _LOGGER.debug(f"{err} — retrying in {delay:.0f}s")
+                await asyncio.sleep(delay)
+        # Unreachable: the 2nd attempt always returns or raises (satisfies type checkers)
+        raise Mylight150ApiError(f"API call failed on {endpoint}")
 
     def _sync_call_api(self, endpoint: str, token: str) -> dict[str, Any]:
-        """Call API endpoint request and return the data responsed."""
+        """Call API endpoint and return the data responded."""
         url = f"{API_URL}{endpoint}"
         headers = {
             "Authorization": f"Bearer {token}",
@@ -143,34 +181,30 @@ class Mylight150ApiClient:
             "User-Agent": API_USER_AGENT,
         }
 
-        status = None
-        for attempt in range(2):  # 1 try & 1 retry
-            try:
-                response = self._session.get(url, headers=headers, timeout=15)
-                if response.status_code == 200:
-                    return response.json()
-                _LOGGER.warning(
-                    f"API request failed ({response.status_code}) on {endpoint}"
-                )
-                status = response.status_code
-                break
-            except (
-                Mylight150AuthError,
-                Mylight150ApiError,
-                RequestException,
-            ) as err:
-                if attempt == 0:
-                    _LOGGER.debug(
-                        f"Attempt 1 failed on {endpoint}: {err} — retrying..."
-                    )
-                else:
-                    _LOGGER.warning(f"Attempt 2 failed on {endpoint}: {err}")
-                    raise Mylight150ApiError(
-                        f"Request failed on {endpoint}: {err}"
-                    ) from err
+        try:
+            response = self._session.get(url, headers=headers, timeout=15)
+            if response.status_code == 200:
+                return response.json()
+        except RequestException as err:
+            raise _TransientApiError(f"Request failed on {endpoint}: {err}") from err
+
+        status = response.status_code
         if status == 401:
             raise Mylight150AuthError(f"API rejected the token on {endpoint}")
+        if status in TRANSIENT_STATUSES:
+            raise _TransientApiError(
+                f"API error {status} on {endpoint}", self._parse_retry_after(response)
+            )
         raise Mylight150ApiError(f"API error {status} on {endpoint}")
+
+    @staticmethod
+    def _parse_retry_after(response) -> float | None:
+        """Return the Retry-After header in seconds, or None if absent/not numeric."""
+        try:
+            value = float(response.headers.get("Retry-After", ""))
+        except ValueError:
+            return None
+        return value if 0 <= value < float("inf") else None
 
     # OAuth2 PKCE login flow
     async def _async_login(self) -> str:
@@ -191,8 +225,6 @@ class Mylight150ApiClient:
             session.close()
 
     def _login_flow(self, session: Session) -> str:
-        # Throwaway session: keeps B2C cookies isolated from API calls
-        session = self._new_oauth_session()
 
         # PKCE
         code_verifier = secrets.token_urlsafe(64)
@@ -356,9 +388,12 @@ class Mylight150ApiClient:
         }
 
         session = self._new_oauth_session()
-        response = session.post(
-            url, data=data, allow_redirects=False, timeout=LOGIN_TIMEOUT
-        )
+        try:
+            response = session.post(
+                url, data=data, allow_redirects=False, timeout=LOGIN_TIMEOUT
+            )
+        finally:
+            session.close()  # COIN COIN
         if response.status_code != 200:
             _LOGGER.debug(
                 f"Token refresh failed ({response.status_code}), will try a full login."
