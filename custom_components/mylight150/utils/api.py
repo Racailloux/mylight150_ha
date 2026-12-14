@@ -1,4 +1,4 @@
-"""API client for mylight150 integration with Home Assistant."""
+"""API client for the mylight150 service."""
 
 from __future__ import annotations
 
@@ -10,15 +10,15 @@ import logging
 import re
 import secrets
 import time
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Protocol
 from urllib.parse import parse_qs, quote_plus, urlencode, urlsplit
 
-from homeassistant.core import HomeAssistant
 from requests import Session
 from requests.exceptions import RequestException
 
-from ..const import (
+from .api_const import (
     API_SUBSCRIPTION_KEY,
     API_URL,
     OAUTH_CLIENT_ID,
@@ -55,6 +55,18 @@ RETRY_AFTER_MAX = 10.0  # cap (seconds) applied to a Retry-After header
 TRANSIENT_STATUSES = {429, 502, 503, 504}  # HTTP statuses worth a retry
 
 
+class ExecutorHost(Protocol):
+    """Anything able to run a blocking function in an executor.
+
+    `async_add_executor_job(target, *args)` runs `target(*args)` in an executor and
+    returns an awaitable with its result.
+    """
+
+    def async_add_executor_job(
+        self, target: Callable[..., Any], *args: Any
+    ) -> Awaitable[Any]: ...
+
+
 class Mylight150AuthError(Exception):
     """Raised when authentication fails (bad credentials, expired tokens...)."""
 
@@ -74,7 +86,7 @@ class _TransientApiError(Mylight150ApiError):
 class Mylight150ApiClient:
     """Async client for the mylight150 API."""
 
-    def __init__(self, hass: HomeAssistant, username: str, password: str) -> None:
+    def __init__(self, hass: ExecutorHost, username: str, password: str) -> None:
         self._hass = hass
         self._username = username
         self._password = password
@@ -569,7 +581,7 @@ class Mylight150ApiClient:
         if abs(offset) > 10 and abs(self._time_offset) <= 10:
             _LOGGER.warning(
                 "Clock offset detected: %.1f seconds. "
-                "Check your Home Assistant system time.",
+                "Check your system time.",
                 offset,
             )
         self._time_offset = offset
