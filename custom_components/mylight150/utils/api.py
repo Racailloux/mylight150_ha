@@ -111,9 +111,11 @@ class Mylight150ApiClient:
         # 30 seconds margin to avoid token expiration during API calls
         now = datetime.now(UTC).timestamp() + 30
         _LOGGER.debug(
-            f"Current tokens validities: (current time: {now}) "
-            f"Access token: {self._token_expires_at} / "
-            f"Refresh token: {self._refresh_token_expires_at}"
+            "Current tokens validities: (current time: %s) "
+            "Access token: %s / Refresh token: %s",
+            now,
+            self._token_expires_at,
+            self._refresh_token_expires_at,
         )
 
         # Check if access token is still valid
@@ -162,13 +164,15 @@ class Mylight150ApiClient:
         self._login_block_error = err
         if isinstance(err, Mylight150AuthError):
             _LOGGER.warning(
-                f"Login rejected: {err}. Next attempt in {LOGIN_COOLDOWN:.0f}s at the "
-                "earliest, check the account credentials."
+                "Login rejected: %s. Next attempt in %.0fs at the "
+                "earliest, check the account credentials.",
+                err,
+                LOGIN_COOLDOWN,
             )
 
     async def async_call_api(self, endpoint: str) -> dict[str, Any]:
         """Call API endpoint through request in a executor thread (1 try & 1 retry)."""
-        _LOGGER.debug(f"Starting async API call for endpoint {endpoint}")
+        _LOGGER.debug("Starting async API call for endpoint %s", endpoint)
         for attempt in range(2):  # 1 try & 1 retry
             token = await self.async_get_token()  # fresh token on each attempt
             try:
@@ -182,17 +186,17 @@ class Mylight150ApiClient:
                         self._access_token = None
                         self._token_expires_at = 0.0
                 if attempt == 1:
-                    _LOGGER.warning(f"API call failed on {endpoint}: {err}")
+                    _LOGGER.warning("API call failed on %s: %s", endpoint, err)
                     raise
                 _LOGGER.debug(
-                    f"Token rejected on {endpoint}, retrying with a fresh token"
+                    "Token rejected on %s, retrying with a fresh token", endpoint
                 )
             except _TransientApiError as err:
                 if attempt == 1:
-                    _LOGGER.warning(f"API call failed on {endpoint}: {err}")
+                    _LOGGER.warning("API call failed on %s: %s", endpoint, err)
                     raise
                 delay = min(err.retry_after or RETRY_DELAY, RETRY_AFTER_MAX)
-                _LOGGER.debug(f"{err} — retrying in {delay:.0f}s")
+                _LOGGER.debug("%s — retrying in %.0fs", err, delay)
                 await asyncio.sleep(delay)
         # Unreachable: the 2nd attempt always returns or raises (satisfies type checkers)
         raise Mylight150ApiError(f"API call failed on {endpoint}")
@@ -281,8 +285,8 @@ class Mylight150ApiClient:
 
         response = session.get(form_url, timeout=LOGIN_TIMEOUT)
         if response.status_code != 200:
-            _LOGGER.warning(f"Step 1 Response code: {response.status_code}")
-            _LOGGER.debug(f"Response text: {response.text[:200]}")
+            _LOGGER.warning("Step 1 Response code: %s", response.status_code)
+            _LOGGER.debug("Response text: %s", response.text[:200])
             # No credentials sent yet: never an authentication error
             raise self._login_failure("Step 1", response, credentials_involved=False)
 
@@ -313,8 +317,8 @@ class Mylight150ApiClient:
             self_asserted_url, data=data, headers=headers, timeout=LOGIN_TIMEOUT
         )
         if response.status_code != 200:
-            _LOGGER.warning(f"Step 2 failed! Response code: {response.status_code}")
-            _LOGGER.debug(f"Response text: {response.text[:200]}")
+            _LOGGER.warning("Step 2 failed! Response code: %s", response.status_code)
+            _LOGGER.debug("Response text: %s", response.text[:200])
             raise self._login_failure("Step 2", response, credentials_involved=True)
 
         # Step 3
@@ -340,15 +344,15 @@ class Mylight150ApiClient:
             timeout=LOGIN_TIMEOUT,
         )
         if response.status_code != 302:
-            _LOGGER.warning(f"Step 3 failed! Response code: {response.status_code}")
-            _LOGGER.debug(f"Response text: {response.text[:200]}")
+            _LOGGER.warning("Step 3 failed! Response code: %s", response.status_code)
+            _LOGGER.debug("Response text: %s", response.text[:200])
             raise self._login_failure("Step 3", response, credentials_involved=True)
 
         redirect_url = response.headers.get("Location", "")
         if "#" not in redirect_url:
             _LOGGER.warning(
-                "Step 3 failed! No fragment in redirect URL: "
-                f"{self._redact_url(redirect_url)}"
+                "Step 3 failed! No fragment in redirect URL: %s",
+                self._redact_url(redirect_url),
             )
             raise Mylight150ApiError("Step 3: Missing fragment in redirect URL")
         fragment = redirect_url.split("#", 1)[1]
@@ -366,10 +370,11 @@ class Mylight150ApiClient:
             error = params.get("error", [None])[0]
             if error:
                 _LOGGER.warning(
-                    f"Step 3 failed! The server returned the error '{error}'"
+                    "Step 3 failed! The server returned the error '%s'", error
                 )
                 _LOGGER.debug(
-                    f"Error description: {params.get('error_description', [''])[0][:200]}"
+                    "Error description: %s",
+                    params.get("error_description", [""])[0][:200],
                 )
                 if error in ("server_error", "temporarily_unavailable"):
                     raise _TransientApiError(f"Step 3: server error '{error}'")
@@ -377,8 +382,8 @@ class Mylight150ApiClient:
                     f"Step 3: '{error}' returned instead of an auth_code"
                 )
             _LOGGER.warning(
-                "Step 3 failed! Missing auth_code in redirect URL: "
-                f"{self._redact_url(redirect_url)}"
+                "Step 3 failed! Missing auth_code in redirect URL: %s",
+                self._redact_url(redirect_url),
             )
             raise Mylight150AuthError("Step 3: Missing auth_code in redirect URL")
 
@@ -397,8 +402,8 @@ class Mylight150ApiClient:
             token_url, data=data, allow_redirects=False, timeout=LOGIN_TIMEOUT
         )
         if response.status_code != 200:
-            _LOGGER.warning(f"Step 4 failed! Response code: {response.status_code}")
-            _LOGGER.debug(f"Response text: {response.text[:200]}")
+            _LOGGER.warning("Step 4 failed! Response code: %s", response.status_code)
+            _LOGGER.debug("Response text: %s", response.text[:200])
             raise self._login_failure("Step 4", response, credentials_involved=True)
 
         # Use HTTP response to calculate the time offset between local and server time
@@ -408,8 +413,8 @@ class Mylight150ApiClient:
         access_token = token_data.get("access_token")
         if not access_token or not isinstance(access_token, str):
             _LOGGER.warning(
-                "Step 4 failed! Missing access_token in response "
-                f"({self._token_error_summary(token_data)})"
+                "Step 4 failed! Missing access_token in response (%s)",
+                self._token_error_summary(token_data),
             )
             raise Mylight150AuthError("Step 4: Missing access_token in response")
 
@@ -460,7 +465,7 @@ class Mylight150ApiClient:
         values = [cookie.value for cookie in session.cookies if cookie.name == name]
         if len(values) > 1:
             _LOGGER.debug(
-                f"Cookie {name} found {len(values)} times, using the last one"
+                "Cookie %s found %d times, using the last one", name, len(values)
             )
         return values[-1] if values else None
 
@@ -515,9 +520,10 @@ class Mylight150ApiClient:
                     self._parse_retry_after(response),
                 )
             _LOGGER.debug(
-                f"Token refresh rejected ({response.status_code}), will try a full login."
+                "Token refresh rejected (%s), will try a full login.",
+                response.status_code,
             )
-            _LOGGER.debug(f"Response text: {response.text[:200]}")
+            _LOGGER.debug("Response text: %s", response.text[:200])
             # The refresh token is no longer usable: forget it
             self._refresh_token = None
             self._refresh_token_expires_at = 0.0
@@ -531,8 +537,8 @@ class Mylight150ApiClient:
 
         if not access_token or not isinstance(access_token, str):
             _LOGGER.debug(
-                "Access token not found during refresh "
-                f"({self._token_error_summary(token_data)}), will try a full login."
+                "Access token not found during refresh (%s), will try a full login.",
+                self._token_error_summary(token_data),
             )
             return self._sync_login()
 
@@ -557,12 +563,12 @@ class Mylight150ApiClient:
 
         local_time = datetime.now(UTC)
         offset = (server_time - local_time).total_seconds()
-        _LOGGER.debug("Clock offset measured: %.1f seconds. ", offset)
+        _LOGGER.debug("Clock offset measured: %.1f seconds.", offset)
 
         # Warn only when the offset becomes significant
         if abs(offset) > 10 and abs(self._time_offset) <= 10:
             _LOGGER.warning(
-                "mylight150: Clock offset detected: %.1f seconds. "
+                "Clock offset detected: %.1f seconds. "
                 "Check your Home Assistant system time.",
                 offset,
             )
