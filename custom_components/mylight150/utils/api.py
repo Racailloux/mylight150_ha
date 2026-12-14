@@ -431,9 +431,7 @@ class Mylight150ApiClient:
             raise Mylight150AuthError("Step 3: Missing auth_code in redirect URL")
         return auth_code
 
-    def _login_token(
-        self, session: Session, code_verifier: str, auth_code: str
-    ) -> str:
+    def _login_token(self, session: Session, code_verifier: str, auth_code: str) -> str:
         """Step 4: exchange the auth code for tokens and return the access token."""
         token_url = f"{OAUTH_URL}/oauth2/v2.0/token"
         data = {
@@ -612,8 +610,7 @@ class Mylight150ApiClient:
         # Warn only when the offset becomes significant
         if abs(offset) > 10 and abs(self._time_offset) <= 10:
             _LOGGER.warning(
-                "Clock offset detected: %.1f seconds. "
-                "Check your system time.",
+                "Clock offset detected: %.1f seconds. Check your system time.",
                 offset,
             )
         self._time_offset = offset
