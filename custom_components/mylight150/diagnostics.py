@@ -18,9 +18,11 @@ _LOGGER = logging.getLogger(__name__)
 TO_REDACT = {
     "access_token",
     "address",
+    "contractNumber",
     CONF_PASSWORD,
     CONF_USERNAME,
     "entry_id",
+    "installation_code",
     "refresh_token",
     "title",
 }
@@ -105,9 +107,9 @@ async def async_get_config_entry_diagnostics(
 ) -> dict[str, Any]:
     """Entry point for diagnostics. Called by HA when user requests a diagnostic report."""
     coordinator: Mylight150Coordinator = hass.data[DOMAIN][entry.entry_id]
+    _LOGGER.info("Start collecting diagnostic data...")
 
-    return {
-        # Configuration Infos
+    data = {
         "config_entry": async_redact_data(
             {
                 "entry_id": entry.entry_id,
@@ -119,23 +121,35 @@ async def async_get_config_entry_diagnostics(
                 "options": dict(entry.options),
             },
             TO_REDACT,
-        ),
-        # Coordinator status and last data
-        "coordinator": {
-            "installation_code": coordinator.installation_code,
-            "update_interval_sec": coordinator.update_interval.total_seconds()
-            if coordinator.update_interval
-            else None,
-            "last_update_success": coordinator.last_update_success,
-            "last_exception": str(coordinator.last_exception)
-            if coordinator.last_exception
-            else None,
-        },
-        # Last data parsed during the last coordinator update
-        "last_data": coordinator.data if coordinator.data else "No data available",
-        # Raw dump from the list of endpoints
-        "api_dump": await _async_fetch_diagnostic_endpoints(coordinator),
+        )
     }
+    data.update(
+        {
+            "coordinator": {
+                "update_interval_sec": coordinator.update_interval.total_seconds()
+                if coordinator.update_interval
+                else None,
+                "last_update_success": coordinator.last_update_success,
+                "last_exception": str(coordinator.last_exception)
+                if coordinator.last_exception
+                else None,
+            }
+        }
+    )
+    data.update(
+        {
+            "last_data": coordinator.data
+            if coordinator.data
+            else {"error": "No data available"},
+        }
+    )
+    data.update(
+        {
+            "api_endpoints": await _async_fetch_diagnostic_endpoints(coordinator),
+        }
+    )
+    _LOGGER.info("Diagnostic data collection completed.")
+    return data
 
 
 async def _async_fetch_diagnostic_endpoints(
@@ -149,12 +163,10 @@ async def _async_fetch_diagnostic_endpoints(
         # Replace the {code} placeholder with the actual installation code
         endpoint = endpoint_template.replace("{code}", code)
         try:
-            _LOGGER.debug("Diagnostics: API call of '%s'", endpoint)
             results[key] = await coordinator._api.async_call_api(endpoint)
         except Exception as err:  # noqa: BLE001
-            # Catching all exceptions to prevent the diagnostic from being blocked
             results[key] = {"error": str(err)}
-            _LOGGER.warning("Diagnostics: Error on requesting: %s", err)
+            _LOGGER.debug("Error on requesting: %s", err)
 
     results = async_redact_data(results, TO_REDACT)
     return results

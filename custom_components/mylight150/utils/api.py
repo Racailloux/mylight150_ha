@@ -480,9 +480,7 @@ class Mylight150ApiClient:
     # Token refresh methods
     async def _async_refresh_access_token(self) -> str:
         """Call refresh access token process through request in a executor thread."""
-        _LOGGER.debug(
-            "Starting executor thread to proceed to an access token refresh"
-        )
+        _LOGGER.debug("Starting executor thread to proceed to an access token refresh")
         try:
             return await self._hass.async_add_executor_job(
                 self._sync_refresh_access_token
