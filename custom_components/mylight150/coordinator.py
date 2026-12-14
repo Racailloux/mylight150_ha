@@ -146,7 +146,6 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             ):
                 self._installation_code_attempts += 1
                 self.installation_code = await self._async_update_installation_code()
-                _LOGGER.debug("Installation code: %s", self.installation_code)
 
             # Determines if this is the first refresh of the day to update pricing data and persistency
             is_first_refresh_of_day = (

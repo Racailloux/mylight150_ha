@@ -263,6 +263,7 @@ class Mylight150ApiClient:
             ) from err
 
     def _sync_login(self) -> str:
+        """Run the blocking login flow in a throwaway OAuth session."""
         session = self._new_oauth_session()
         try:
             return self._login_flow(session)
@@ -270,17 +271,46 @@ class Mylight150ApiClient:
             session.close()
 
     def _login_flow(self, session: Session) -> str:
+        """Chain the 4 login steps and return the new access token."""
+        code_verifier, code_challenge = self._new_pkce()
+        state = secrets.token_urlsafe(16)
+        csrf_token, trans_token = self._login_authorize(session, code_challenge, state)
+        self._login_credentials(session, csrf_token, trans_token)
+        auth_code = self._login_confirm(session, csrf_token, trans_token, state)
+        return self._login_token(session, code_verifier, auth_code)
 
-        # PKCE
+    @staticmethod
+    def _new_pkce() -> tuple[str, str]:
+        """Return a new PKCE (code_verifier, code_challenge) pair."""
         code_verifier = secrets.token_urlsafe(64)
         code_challenge = (
             base64.urlsafe_b64encode(hashlib.sha256(code_verifier.encode()).digest())
             .decode()
             .rstrip("=")
         )
+        return code_verifier, code_challenge
 
-        # Step 1
-        state = secrets.token_urlsafe(16)
+    def _check_step(
+        self,
+        step: str,
+        response,
+        expected: int,
+        *,
+        credentials_involved: bool,
+    ) -> None:
+        """Log and raise a typed error if a login step did not answer `expected`."""
+        if response.status_code == expected:
+            return
+        _LOGGER.warning("%s failed! Response code: %s", step, response.status_code)
+        _LOGGER.debug("Response text: %s", response.text[:200])
+        raise self._login_failure(
+            step, response, credentials_involved=credentials_involved
+        )
+
+    def _login_authorize(
+        self, session: Session, code_challenge: str, state: str
+    ) -> tuple[str, str]:
+        """Step 1: open the authorize form and return the (csrf, trans) cookies."""
         form_url = self._build_url(
             f"{OAUTH_URL}/oauth2/v2.0/authorize",
             {
@@ -296,19 +326,20 @@ class Mylight150ApiClient:
         )
 
         response = session.get(form_url, timeout=LOGIN_TIMEOUT)
-        if response.status_code != 200:
-            _LOGGER.warning("Step 1 Response code: %s", response.status_code)
-            _LOGGER.debug("Response text: %s", response.text[:200])
-            # No credentials sent yet: never an authentication error
-            raise self._login_failure("Step 1", response, credentials_involved=False)
+        # No credentials sent yet: never an authentication error
+        self._check_step("Step 1", response, 200, credentials_involved=False)
 
         csrf_token = self._get_cookie(session, "x-ms-cpim-csrf")
         trans_token = self._get_cookie(session, "x-ms-cpim-trans")
         if not csrf_token or not trans_token:
             _LOGGER.warning("Step 1 failed! Missing token")
             raise Mylight150ApiError("Step 1: Missing token")
+        return csrf_token, trans_token
 
-        # Step 2
+    def _login_credentials(
+        self, session: Session, csrf_token: str, trans_token: str
+    ) -> None:
+        """Step 2: post the username and password to the self-asserted endpoint."""
         self_asserted_url = self._build_url(
             f"{OAUTH_URL}/SelfAsserted",
             {"tx": f"StateProperties={trans_token}", "p": OAUTH_POLICY_NAME},
@@ -328,12 +359,12 @@ class Mylight150ApiClient:
         response = session.post(
             self_asserted_url, data=data, headers=headers, timeout=LOGIN_TIMEOUT
         )
-        if response.status_code != 200:
-            _LOGGER.warning("Step 2 failed! Response code: %s", response.status_code)
-            _LOGGER.debug("Response text: %s", response.text[:200])
-            raise self._login_failure("Step 2", response, credentials_involved=True)
+        self._check_step("Step 2", response, 200, credentials_involved=True)
 
-        # Step 3
+    def _login_confirm(
+        self, session: Session, csrf_token: str, trans_token: str, state: str
+    ) -> str:
+        """Step 3: confirm the sign-in and return the auth code of the redirect."""
         confirmation_url = self._build_url(
             f"{OAUTH_URL}/api/CombinedSigninAndSignup/confirmed",
             {
@@ -355,12 +386,12 @@ class Mylight150ApiClient:
             allow_redirects=False,
             timeout=LOGIN_TIMEOUT,
         )
-        if response.status_code != 302:
-            _LOGGER.warning("Step 3 failed! Response code: %s", response.status_code)
-            _LOGGER.debug("Response text: %s", response.text[:200])
-            raise self._login_failure("Step 3", response, credentials_involved=True)
+        self._check_step("Step 3", response, 302, credentials_involved=True)
 
-        redirect_url = response.headers.get("Location", "")
+        return self._parse_redirect(response.headers.get("Location", ""), state)
+
+    def _parse_redirect(self, redirect_url: str, state: str) -> str:
+        """Check the step 3 redirect (fragment, state, error) and return its code."""
         if "#" not in redirect_url:
             _LOGGER.warning(
                 "Step 3 failed! No fragment in redirect URL: %s",
@@ -398,8 +429,12 @@ class Mylight150ApiClient:
                 self._redact_url(redirect_url),
             )
             raise Mylight150AuthError("Step 3: Missing auth_code in redirect URL")
+        return auth_code
 
-        # Step 4
+    def _login_token(
+        self, session: Session, code_verifier: str, auth_code: str
+    ) -> str:
+        """Step 4: exchange the auth code for tokens and return the access token."""
         token_url = f"{OAUTH_URL}/oauth2/v2.0/token"
         data = {
             "grant_type": "authorization_code",
@@ -413,10 +448,7 @@ class Mylight150ApiClient:
         response = session.post(
             token_url, data=data, allow_redirects=False, timeout=LOGIN_TIMEOUT
         )
-        if response.status_code != 200:
-            _LOGGER.warning("Step 4 failed! Response code: %s", response.status_code)
-            _LOGGER.debug("Response text: %s", response.text[:200])
-            raise self._login_failure("Step 4", response, credentials_involved=True)
+        self._check_step("Step 4", response, 200, credentials_involved=True)
 
         # Use HTTP response to calculate the time offset between local and server time
         self._update_time_offset(response)
