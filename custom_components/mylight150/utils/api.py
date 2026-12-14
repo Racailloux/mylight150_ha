@@ -7,11 +7,12 @@ import base64
 import email.utils
 import hashlib
 import logging
+import re
 import secrets
 import time
 from datetime import UTC, datetime
 from typing import Any
-from urllib.parse import parse_qs, quote_plus, urlencode
+from urllib.parse import parse_qs, quote_plus, urlencode, urlsplit
 
 from homeassistant.core import HomeAssistant
 from requests import Session
@@ -44,6 +45,9 @@ DEFAULT_TOKEN_LIFETIME = 3600.0
 
 # Pause (seconds) before trying to log in again after a failed login/refresh
 LOGIN_COOLDOWN = 120.0
+
+# Query string of a URL found in a text (state, csrf_token, tx... must not be logged)
+_URL_QUERY_RE = re.compile(r"\?[^\s'\")]*")
 
 # API call retry policy (1 try & 1 retry)
 RETRY_DELAY = 2.0  # seconds to wait before the retry
@@ -90,7 +94,7 @@ class Mylight150ApiClient:
     # Public interfaces
     async def async_login_test(self) -> bool:
         """Full OAuth2 PKCE login flow. Returns True on success or Exception."""
-        _LOGGER.debug(f"Login test for account: {self._username}")
+        _LOGGER.debug("Starting login test...")
         # Test connection from from zero: avoid token validity checks
         async with self._token_lock:
             await self._async_login()
@@ -114,9 +118,7 @@ class Mylight150ApiClient:
 
         # Check if access token is still valid
         if self._access_token and self._token_expires_at > (now + self._time_offset):
-            _LOGGER.debug(
-                f"Token is still valid for account: {self._username} (token: {self._access_token[:20]}...)"
-            )
+            _LOGGER.debug("Token is still valid")
             return self._access_token
 
         # A new token is needed: fail fast if a recent login/refresh failed
@@ -166,9 +168,7 @@ class Mylight150ApiClient:
 
     async def async_call_api(self, endpoint: str) -> dict[str, Any]:
         """Call API endpoint through request in a executor thread (1 try & 1 retry)."""
-        _LOGGER.debug(
-            f"Starting async API call for endpoint {endpoint} (account {self._username})"
-        )
+        _LOGGER.debug(f"Starting async API call for endpoint {endpoint}")
         for attempt in range(2):  # 1 try & 1 retry
             token = await self.async_get_token()  # fresh token on each attempt
             try:
@@ -238,13 +238,13 @@ class Mylight150ApiClient:
     # OAuth2 PKCE login flow
     async def _async_login(self) -> str:
         """Call full B2C login through request in a executor thread."""
-        _LOGGER.debug(
-            f"Starting executor thread to proceed to a full login for account: {self._username}"
-        )
+        _LOGGER.debug("Starting executor thread to proceed to a full login...")
         try:
             return await self._hass.async_add_executor_job(self._sync_login)
         except RequestException as err:
-            raise Mylight150ApiError(f"Login request failed: {err}") from err
+            raise Mylight150ApiError(
+                f"Login request failed: {self._redact_text(str(err))}"
+            ) from err
 
     def _sync_login(self) -> str:
         session = self._new_oauth_session()
@@ -347,7 +347,8 @@ class Mylight150ApiClient:
         redirect_url = response.headers.get("Location", "")
         if "#" not in redirect_url:
             _LOGGER.warning(
-                f"Step 3 failed! No fragment in redirect URL: {redirect_url[:100]}..."
+                "Step 3 failed! No fragment in redirect URL: "
+                f"{self._redact_url(redirect_url)}"
             )
             raise Mylight150ApiError("Step 3: Missing fragment in redirect URL")
         fragment = redirect_url.split("#", 1)[1]
@@ -376,7 +377,8 @@ class Mylight150ApiClient:
                     f"Step 3: '{error}' returned instead of an auth_code"
                 )
             _LOGGER.warning(
-                f"Step 3 failed! Missing auth_code in redirect URL: {redirect_url[:100]}..."
+                "Step 3 failed! Missing auth_code in redirect URL: "
+                f"{self._redact_url(redirect_url)}"
             )
             raise Mylight150AuthError("Step 3: Missing auth_code in redirect URL")
 
@@ -406,7 +408,8 @@ class Mylight150ApiClient:
         access_token = token_data.get("access_token")
         if not access_token or not isinstance(access_token, str):
             _LOGGER.warning(
-                f"Step 4 failed! Missing access_token in response: {str(token_data)[:100]}..."
+                "Step 4 failed! Missing access_token in response "
+                f"({self._token_error_summary(token_data)})"
             )
             raise Mylight150AuthError("Step 4: Missing access_token in response")
 
@@ -414,13 +417,33 @@ class Mylight150ApiClient:
         self._refresh_token = None
         self._refresh_token_expires_at = 0.0
         self._store_token_response(token_data)
-        _LOGGER.debug(f"Successful login for account: '{self._username}'.")
+        _LOGGER.debug("Successful login!")
         return access_token
 
     # Cleanup methods
     async def async_close(self) -> None:
         """Close the long-lived API session (call on config entry unload)."""
         await self._hass.async_add_executor_job(self._session.close)
+
+    # Helper methods
+    @staticmethod
+    def _redact_url(url: str) -> str:
+        """Keep only scheme://host/path of a URL"""
+        parts = urlsplit(url)
+        return f"{parts.scheme}://{parts.netloc}{parts.path}"
+
+    @staticmethod
+    def _redact_text(text: str) -> str:
+        """Mask the query string of any URL in a text (e.g. a requests error message)."""
+        return _URL_QUERY_RE.sub("?<redacted>", text)
+
+    @staticmethod
+    def _token_error_summary(token_data: dict[str, Any]) -> str:
+        """Describe an unusable token response without ever printing its values."""
+        error = token_data.get("error")
+        if isinstance(error, str):
+            return f"error '{error[:50]}'"
+        return f"fields {sorted(token_data)}"
 
     @staticmethod
     def _build_url(base: str, params: dict[str, str]) -> str:
@@ -458,14 +481,16 @@ class Mylight150ApiClient:
     async def _async_refresh_access_token(self) -> str:
         """Call refresh access token process through request in a executor thread."""
         _LOGGER.debug(
-            f"Starting executor thread to proceed to an access token refresh for account: {self._username}"
+            "Starting executor thread to proceed to an access token refresh"
         )
         try:
             return await self._hass.async_add_executor_job(
                 self._sync_refresh_access_token
             )
         except RequestException as err:
-            raise Mylight150ApiError(f"Token refresh request failed: {err}") from err
+            raise Mylight150ApiError(
+                f"Token refresh request failed: {self._redact_text(str(err))}"
+            ) from err
 
     def _sync_refresh_access_token(self) -> str:
         """Use refresh_token to get a new access_token."""
@@ -508,13 +533,14 @@ class Mylight150ApiClient:
 
         if not access_token or not isinstance(access_token, str):
             _LOGGER.debug(
-                f"Access token not found during refresh, will trying a full login. : {str(token_data)[:100]}..."
+                "Access token not found during refresh "
+                f"({self._token_error_summary(token_data)}), will try a full login."
             )
             return self._sync_login()
 
         self._store_token_response(token_data)
 
-        _LOGGER.debug(f"Token refreshed successfully for account: '{self._username}'")
+        _LOGGER.debug("Token refreshed successfully!")
         return access_token
 
     def _update_time_offset(self, response) -> None:
