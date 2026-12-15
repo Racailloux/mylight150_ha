@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from typing import Any, Protocol
 from urllib.parse import parse_qs, quote_plus, urlencode, urlsplit
 
-from requests import Session
+from requests import Response, Session
 from requests.exceptions import RequestException
 
 from .api_const import (
@@ -28,11 +28,6 @@ from .api_const import (
     OAUTH_URL,
 )
 
-_LOGGER = logging.getLogger(__name__)
-
-# Used for every login/refresh request (connect, read) timeout in seconds.
-LOGIN_TIMEOUT = (10, 30)
-
 # User-Agent sent on OAuth and API requests
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -40,19 +35,28 @@ USER_AGENT = (
     "Chrome/120.0.0.0 Safari/537.36"
 )
 
-# Access token lifetime (seconds)
-DEFAULT_TOKEN_LIFETIME = 3600.0
-
-# Pause (seconds) before trying to log in again after a failed login/refresh
-LOGIN_COOLDOWN = 120.0
-
 # Query string of a URL found in a text (state, csrf_token, tx... must not be logged)
 _URL_QUERY_RE = re.compile(r"\?[^\s'\")]*")
+
+# Timeouts (connect, read) in seconds of every login/refresh request.
+LOGIN_TIMEOUT = (10, 30)
+# Timeout in seconds of an API request.
+API_TIMEOUT = 15
+# Margin (seconds) so that an access token does not expire during an API call
+TOKEN_EXPIRY_MARGIN = 30
+# Clock offset (seconds) between local and server time that triggers a warning
+CLOCK_OFFSET_WARNING = 10
+# Access token lifetime (seconds)
+DEFAULT_TOKEN_LIFETIME = 3600.0
+# Pause (seconds) before trying to log in again after a failed login/refresh
+LOGIN_COOLDOWN = 120.0
 
 # API call retry policy (1 try & 1 retry)
 RETRY_DELAY = 2.0  # seconds to wait before the retry
 RETRY_AFTER_MAX = 10.0  # cap (seconds) applied to a Retry-After header
 TRANSIENT_STATUSES = {429, 502, 503, 504}  # HTTP statuses worth a retry
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class ExecutorHost(Protocol):
@@ -107,7 +111,7 @@ class Mylight150ApiClient:
     async def async_login_test(self) -> bool:
         """Full OAuth2 PKCE login flow. Returns True on success or Exception."""
         _LOGGER.debug("Starting login test...")
-        # Test connection from from zero: avoid token validity checks
+        # Test connection from zero: avoid token validity checks
         async with self._token_lock:
             await self._async_login()
         _LOGGER.debug("Test login successful!")
@@ -120,8 +124,7 @@ class Mylight150ApiClient:
 
     async def _async_get_token_unlocked(self) -> str:
         """Check/refresh/login logic. Must be called with the token lock held."""
-        # 30 seconds margin to avoid token expiration during API calls
-        now = datetime.now(UTC).timestamp() + 30
+        now = datetime.now(UTC).timestamp() + TOKEN_EXPIRY_MARGIN
         _LOGGER.debug(
             "Current tokens validities: (current time: %s) "
             "Access token: %s / Refresh token: %s",
@@ -171,7 +174,7 @@ class Mylight150ApiClient:
         raise Mylight150ApiError(message)
 
     def _suspend_login(self, err: Mylight150AuthError | Mylight150ApiError) -> None:
-        """Remember a failed login/refresh and suspend new attempts for LOGIN_COOLDOWN."""
+        """Remember a failed login/refresh and suspend new attempts for a while."""
         self._login_blocked_until = time.monotonic() + LOGIN_COOLDOWN
         self._login_block_error = err
         if isinstance(err, Mylight150AuthError):
@@ -183,7 +186,7 @@ class Mylight150ApiClient:
             )
 
     async def async_call_api(self, endpoint: str) -> dict[str, Any]:
-        """Call API endpoint through request in a executor thread (1 try & 1 retry)."""
+        """Call API endpoint through request in an executor thread (1 try & 1 retry)."""
         _LOGGER.debug("Starting async API call for endpoint %s", endpoint)
         for attempt in range(2):  # 1 try & 1 retry
             token = await self.async_get_token()  # fresh token on each attempt
@@ -192,7 +195,7 @@ class Mylight150ApiClient:
                     self._sync_call_api, endpoint, token
                 )
             except Mylight150AuthError as err:
-                # The API rejected this token: invalidate it and retry with a fresh token
+                # The API rejected this token: invalidate it, retry with a fresh one
                 async with self._token_lock:
                     if self._access_token == token:
                         self._access_token = None
@@ -210,11 +213,11 @@ class Mylight150ApiClient:
                 delay = min(err.retry_after or RETRY_DELAY, RETRY_AFTER_MAX)
                 _LOGGER.debug("%s — retrying in %.0fs", err, delay)
                 await asyncio.sleep(delay)
-        # Unreachable: the 2nd attempt always returns or raises (satisfies type checkers)
+        # Unreachable: the 2nd attempt always returns or raises (for type checkers)
         raise Mylight150ApiError(f"API call failed on {endpoint}")
 
     def _sync_call_api(self, endpoint: str, token: str) -> dict[str, Any]:
-        """Call API endpoint and return the data responded."""
+        """Call API endpoint and return the response data."""
         url = f"{API_URL}{endpoint}"
         headers = {
             "Authorization": f"Bearer {token}",
@@ -227,7 +230,7 @@ class Mylight150ApiClient:
         }
 
         try:
-            response = self._session.get(url, headers=headers, timeout=15)
+            response = self._session.get(url, headers=headers, timeout=API_TIMEOUT)
             if response.status_code == 200:
                 return response.json()
         except RequestException as err:
@@ -243,7 +246,7 @@ class Mylight150ApiClient:
         raise Mylight150ApiError(f"API error {status} on {endpoint}")
 
     @staticmethod
-    def _parse_retry_after(response) -> float | None:
+    def _parse_retry_after(response: Response) -> float | None:
         """Return the Retry-After header in seconds, or None if absent/not numeric."""
         try:
             value = float(response.headers.get("Retry-After", ""))
@@ -253,7 +256,7 @@ class Mylight150ApiClient:
 
     # OAuth2 PKCE login flow
     async def _async_login(self) -> str:
-        """Call full B2C login through request in a executor thread."""
+        """Call full B2C login through request in an executor thread."""
         _LOGGER.debug("Starting executor thread to proceed to a full login...")
         try:
             return await self._hass.async_add_executor_job(self._sync_login)
@@ -293,7 +296,7 @@ class Mylight150ApiClient:
     def _check_step(
         self,
         step: str,
-        response,
+        response: Response,
         expected: int,
         *,
         credentials_involved: bool,
@@ -475,13 +478,13 @@ class Mylight150ApiClient:
     # Helper methods
     @staticmethod
     def _redact_url(url: str) -> str:
-        """Keep only scheme://host/path of a URL"""
+        """Keep only scheme://host/path of a URL."""
         parts = urlsplit(url)
         return f"{parts.scheme}://{parts.netloc}{parts.path}"
 
     @staticmethod
     def _redact_text(text: str) -> str:
-        """Mask the query string of any URL in a text (e.g. a requests error message)."""
+        """Mask the query string of any URL in a text (e.g. a requests error)."""
         return _URL_QUERY_RE.sub("?<redacted>", text)
 
     @staticmethod
@@ -503,7 +506,7 @@ class Mylight150ApiClient:
 
     @staticmethod
     def _get_cookie(session: Session, name: str) -> str | None:
-        """Return a cookie value, tolerating duplicates (same name on several domains/paths)."""
+        """Return a cookie value, tolerating duplicates (several domains/paths)."""
         values = [cookie.value for cookie in session.cookies if cookie.name == name]
         if len(values) > 1:
             _LOGGER.debug(
@@ -512,7 +515,7 @@ class Mylight150ApiClient:
         return values[-1] if values else None
 
     def _login_failure(
-        self, step: str, response, *, credentials_involved: bool
+        self, step: str, response: Response, *, credentials_involved: bool
     ) -> Exception:
         """Classify a failed login step: server-side problem or rejected credentials."""
         status = response.status_code
@@ -526,7 +529,7 @@ class Mylight150ApiClient:
 
     # Token refresh methods
     async def _async_refresh_access_token(self) -> str:
-        """Call refresh access token process through request in a executor thread."""
+        """Call refresh access token process through request in an executor thread."""
         _LOGGER.debug("Starting executor thread to proceed to an access token refresh")
         try:
             return await self._hass.async_add_executor_job(
@@ -589,8 +592,8 @@ class Mylight150ApiClient:
         _LOGGER.debug("Token refreshed successfully!")
         return access_token
 
-    def _update_time_offset(self, response) -> None:
-        """Calcule le décalage entre l'heure locale et l'heure du serveur."""
+    def _update_time_offset(self, response: Response) -> None:
+        """Compute the offset between the local clock and the server clock."""
         date_header = response.headers.get("Date")
         if not date_header:
             return  # Keep the last known offset
@@ -608,7 +611,10 @@ class Mylight150ApiClient:
         _LOGGER.debug("Clock offset measured: %.1f seconds.", offset)
 
         # Warn only when the offset becomes significant
-        if abs(offset) > 10 and abs(self._time_offset) <= 10:
+        if (
+            abs(offset) > CLOCK_OFFSET_WARNING
+            and abs(self._time_offset) <= CLOCK_OFFSET_WARNING
+        ):
             _LOGGER.warning(
                 "Clock offset detected: %.1f seconds. Check your system time.",
                 offset,
@@ -645,7 +651,7 @@ class Mylight150ApiClient:
         return number if 0 <= number < float("inf") else None
 
     @staticmethod
-    def _parse_token_response(response) -> dict[str, Any]:
+    def _parse_token_response(response: Response) -> dict[str, Any]:
         """Return the /token JSON body as a dict ({} if it is not valid JSON object)."""
         try:
             token_data = response.json()
