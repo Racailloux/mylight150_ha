@@ -231,7 +231,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         _LOGGER.debug(
             "Persistent data loaded: last closed day %s, last closed year %s",
             self._totals.last_closed_day_msb_energies,
-            self._totals.last_closed_year_mb_energies
+            self._totals.last_closed_year_mb_energies,
         )
 
     # Fetch installation code for API v2 usage and diagnostics
@@ -395,7 +395,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._has_msh,
                 self._has_msp,
                 self._has_encore,
-                self._has_sunflex
+                self._has_sunflex,
             )
             self._options_loaded = True
 
@@ -443,7 +443,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._has_msp,
             self._has_evcharger,
             self._has_heatpump,
-            self._has_waterheater
+            self._has_waterheater,
         )
         return await self._async_update_options_sensors()
 
@@ -485,7 +485,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         ) as err:
             _LOGGER.warning("Error while retrieving MyBattery virtual battery data.")
             _LOGGER.debug(
-                f"Error while retrieving MyBattery virtual battery data: %s", err
+                "Error while retrieving MyBattery virtual battery data: %s", err
             )
         return {}
 
@@ -521,8 +521,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if last_closed is None:
             _LOGGER.debug(
-                "First run with this version, starting from year %s.",
-                last_year
+                "First run with this version, starting from year %s.", last_year
             )
             self._totals.last_closed_year_mb_energies = last_year
             await self._totals.async_save()
@@ -532,7 +531,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug(
                 "No new year to add to the persistent counters (last closed: %s, last year: %s).",
                 last_closed,
-                last_year
+                last_year,
             )
             return
 
