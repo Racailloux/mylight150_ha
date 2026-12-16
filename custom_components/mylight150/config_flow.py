@@ -185,7 +185,7 @@ class Mylight150ConfigFlow(ConfigFlow, domain=DOMAIN):
                     # clean full login instead of reusing a stale token.
                     await _async_clear_token(self.hass, reconfigure_entry)
 
-                    return self.async_update_reload_and_abort(
+                    return self.async_update_and_abort(
                         reconfigure_entry,
                         data_updates={
                             CONF_PASSWORD: password,
@@ -202,7 +202,7 @@ class Mylight150ConfigFlow(ConfigFlow, domain=DOMAIN):
                 {
                     vol.Required(
                         CONF_PASSWORD,
-                        default=reconfigure_entry.data.get(CONF_PASSWORD, ""),
+                        default="",
                     ): str,
                 }
             ),
@@ -256,7 +256,7 @@ class Mylight150OptionsFlowHandler(OptionsFlow):
 
 def _tokens_path(hass, entry: ConfigEntry) -> str:
     """Return the per-entry tokens path inside the HA config directory."""
-    return hass.config.path(".storage/mylight150_tokens_%s", entry.entry_id)
+    return hass.config.path(f".storage/mylight150_tokens_{entry.entry_id}")
 
 
 async def _async_clear_token(hass, entry: ConfigEntry) -> None:

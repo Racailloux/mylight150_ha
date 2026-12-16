@@ -19,7 +19,8 @@ from .const import (
     IDENTIFIER,
     PLATFORMS,
 )
-from .coordinator import Mylight150ApiClient, Mylight150Coordinator
+from .coordinator import Mylight150Coordinator
+from .utils.api import Mylight150ApiClient
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -71,7 +72,7 @@ async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Called when the integration is reloaded or deleted.Unloads platforms and cancels scheduled tasks."""
+    """Called when the integration is reloaded or deleted. Unloads platforms and cancels scheduled tasks."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
     if unload_ok:
