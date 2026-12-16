@@ -50,11 +50,23 @@ DIAGNOSTIC_ENDPOINTS: list[tuple[str, str]] = [
     ### MB (MyBattery)
     ("v3_mb_dso", "/v3/mb/dso"),
     ("v3_mb_dso_consumption", "/v3/mb/dso/consumption"),
-    ("v3_mb_dso_consumption_history_last_year", "/v3/mb/dso/consumption/history?year={last_year}"),
-    ("v3_mb_dso_consumption_history_current_year", "/v3/mb/dso/consumption/history?year={current_year}"),
+    (
+        "v3_mb_dso_consumption_history_last_year",
+        "/v3/mb/dso/consumption/history?year={last_year}",
+    ),
+    (
+        "v3_mb_dso_consumption_history_current_year",
+        "/v3/mb/dso/consumption/history?year={current_year}",
+    ),
     ("v3_mb_dso_injection", "/v3/mb/dso/injection"),
-    ("v3_mb_dso_injection_history_last_year", "/v3/mb/dso/injection/history?year={last_year}"),
-    ("v3_mb_dso_injection_history_current_year", "/v3/mb/dso/injection/history?year={current_year}"),
+    (
+        "v3_mb_dso_injection_history_last_year",
+        "/v3/mb/dso/injection/history?year={last_year}",
+    ),
+    (
+        "v3_mb_dso_injection_history_current_year",
+        "/v3/mb/dso/injection/history?year={current_year}",
+    ),
     ### MSB (MySmartBattery)
     ("v3_msb_legacy", "/v3/msb/legacy"),
     ("v3_virtual-battery_state", "/v3/virtual-battery/state"),
@@ -171,7 +183,7 @@ async def _async_fetch_diagnostic_endpoints(
         if endpoint.find("{last_year}") != -1:
             endpoint = endpoint.replace("{last_year}", str(dt_util.now().year - 1))
         if endpoint.find("{current_year}") != -1:
-            endpoint = endpoint.replace("{current_year}", str(dt_util.now().year))  
+            endpoint = endpoint.replace("{current_year}", str(dt_util.now().year))
 
         try:
             results[key] = await coordinator.api.async_call_api(endpoint)
