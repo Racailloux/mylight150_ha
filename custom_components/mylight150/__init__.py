@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
+from .config_flow import _tokens_path
 from .const import (
     CONF_PASSWORD,
     CONF_UPDATE_INTERVAL,
@@ -29,7 +30,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass=hass,
         username=entry.data[CONF_USERNAME],
         password=entry.data[CONF_PASSWORD],
+        tokens_path=_tokens_path(hass, entry),
     )
+    # Restore the tokens from the backup file
+    await api.async_load_tokens()
+
     # Close the API client sessions on unload
     entry.async_on_unload(api.async_close)
 
@@ -76,6 +81,14 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return unload_ok
 
 
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Called after the entry has been removed: purge the tokens backup file."""
+    # Throwaway client: only used for its backup helpers, no request is made.
+    api = Mylight150ApiClient(hass, "", "", _tokens_path(hass, entry))
+    await api.async_clear_tokens()
+    _LOGGER.debug("Tokens removed for entry %s", entry.entry_id)
+
+
 async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Called when any option changed (refresh delay time, etc.)"""
     _LOGGER.debug("Modified options, reloading integration.")
@@ -102,11 +115,14 @@ async def _async_cleanup_orphan_devices(
             entity_registry, device.id, include_disabled_entities=True
         ):
             _LOGGER.info(
-                f"Device '{device.name}' does not correspond to any expected identifier but still has entities, not deleting."
+                "Device '%s' does not correspond to any expected identifier but still has entities, not deleting.",
+                device.name,
             )
             continue
 
         _LOGGER.debug(
-            f"Removing orphan device {device.id} (identifiers={device.identifiers})"
+            "Removing orphan device %s (identifiers=%s)",
+            device.id,
+            device.identifiers,
         )
         device_registry.async_remove_device(device.id)

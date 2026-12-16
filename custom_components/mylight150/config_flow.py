@@ -182,6 +182,9 @@ class Mylight150ConfigFlow(ConfigFlow, domain=DOMAIN):
                 if error_key:
                     _errors["base"] = error_key
                 else:
+                    # clean full login instead of reusing a stale token.
+                    await _async_clear_token(self.hass, reconfigure_entry)
+
                     return self.async_update_reload_and_abort(
                         reconfigure_entry,
                         data_updates={
@@ -249,6 +252,20 @@ class Mylight150OptionsFlowHandler(OptionsFlow):
             data_schema=vol.Schema(schema),
             description_placeholders={},
         )
+
+
+def _tokens_path(hass, entry: ConfigEntry) -> str:
+    """Return the per-entry tokens path inside the HA config directory."""
+    return hass.config.path(".storage/mylight150_tokens")
+
+
+async def _async_clear_token(hass, entry: ConfigEntry) -> None:
+    """Purge the tokens file of a config entry."""
+    from .utils.api import Mylight150ApiClient  # local import to avoid cycles
+
+    api = Mylight150ApiClient(hass, "", "", _tokens_path(hass, entry))
+    await api.async_clear_tokens()
+    _LOGGER.debug("Tokens purged for entry %s", entry.entry_id)
 
 
 __all__ = ["Mylight150ConfigFlow", "Mylight150OptionsFlowHandler"]

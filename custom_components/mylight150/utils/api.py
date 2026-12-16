@@ -6,9 +6,12 @@ import asyncio
 import base64
 import email.utils
 import hashlib
+import json
 import logging
+import os
 import re
 import secrets
+import tempfile
 import time
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -48,6 +51,8 @@ TOKEN_EXPIRY_MARGIN = 30
 CLOCK_OFFSET_WARNING = 10
 # Access token lifetime (seconds)
 DEFAULT_TOKEN_LIFETIME = 3600.0
+# Refresh token lifetime assumed when the server does not send one (seconds)
+DEFAULT_REFRESH_LIFETIME = 86400.0
 # Pause (seconds) before trying to log in again after a failed login/refresh
 LOGIN_COOLDOWN = 120.0
 
@@ -55,6 +60,9 @@ LOGIN_COOLDOWN = 120.0
 RETRY_DELAY = 2.0  # seconds to wait before the retry
 RETRY_AFTER_MAX = 10.0  # cap (seconds) applied to a Retry-After header
 TRANSIENT_STATUSES = {429, 502, 503, 504}  # HTTP statuses worth a retry
+
+# Token file format version
+TOKENS_FILE_VERSION = 1
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -90,7 +98,13 @@ class _TransientApiError(Mylight150ApiError):
 class Mylight150ApiClient:
     """Async client for the mylight150 API."""
 
-    def __init__(self, hass: ExecutorHost, username: str, password: str) -> None:
+    def __init__(
+        self,
+        hass: ExecutorHost,
+        username: str,
+        password: str,
+        tokens_path: str | None = None,
+    ) -> None:
         self._hass = hass
         self._username = username
         self._password = password
@@ -106,8 +120,9 @@ class Mylight150ApiClient:
         # Login suspension after a failed login/refresh (time.monotonic() deadline)
         self._login_blocked_until = 0.0
         self._login_block_error: Mylight150AuthError | Mylight150ApiError | None = None
+        # Path of the JSON token file (None disables backup/restore)
+        self._tokens_path = tokens_path
 
-    # Public interfaces
     async def async_login_test(self) -> bool:
         """Full OAuth2 PKCE login flow. Returns True on success or Exception."""
         _LOGGER.debug("Starting login test...")
@@ -135,7 +150,6 @@ class Mylight150ApiClient:
 
         # Check if access token is still valid
         if self._access_token and self._token_expires_at > (now + self._time_offset):
-            _LOGGER.debug("Token is still valid")
             return self._access_token
 
         # A new token is needed: fail fast if a recent login/refresh failed
@@ -592,6 +606,176 @@ class Mylight150ApiClient:
         _LOGGER.debug("Token refreshed successfully!")
         return access_token
 
+    # Token persistency file methods
+    async def async_load_tokens(self) -> bool:
+        """Reload tokens from the file at startup."""
+        async with self._token_lock:
+            if not self._tokens_path:
+                return False
+            restored = await self._hass.async_add_executor_job(self._load_tokens_sync)
+            if restored:
+                _LOGGER.debug("Token file restored from file")
+            else:
+                _LOGGER.debug("No usable token file, a full login will be needed")
+            return restored
+
+    async def async_clear_tokens(self) -> None:
+        """Delete the token file (e.g. after a credential change)."""
+        async with self._token_lock:
+            self._access_token = None
+            self._refresh_token = None
+            self._token_expires_at = 0.0
+            self._refresh_token_expires_at = 0.0
+            if not self._tokens_path:
+                return
+            await self._hass.async_add_executor_job(self._clear_tokens_sync)
+
+    # Store tokens and expirations from a token response
+    def _store_token_response(self, token_data: dict[str, Any]) -> None:
+        # Server time = local clock corrected by the measured offset
+        now_server = datetime.now(UTC).timestamp() + self._time_offset
+        not_before = self._to_seconds(token_data.get("not_before")) or now_server
+
+        self._access_token = token_data["access_token"]
+        self._token_expires_at = not_before + (
+            self._to_seconds(token_data.get("expires_in")) or DEFAULT_TOKEN_LIFETIME
+        )
+
+        refresh_token = token_data.get("refresh_token")
+        if isinstance(refresh_token, str) and refresh_token:
+            self._refresh_token = refresh_token
+        refresh_expires_in = self._to_seconds(
+            token_data.get("refresh_token_expires_in")
+        )
+        if refresh_expires_in is not None:
+            self._refresh_token_expires_at = not_before + refresh_expires_in
+        elif self._refresh_token and self._refresh_token_expires_at <= 0:
+            # Server sent no refresh lifetime: assume a default one
+            self._refresh_token_expires_at = not_before + DEFAULT_REFRESH_LIFETIME
+
+        # Persist the new tokens so a restart does not lose them
+        self._save_tokens()
+
+    # Tokens file methods
+    def _save_tokens(self) -> None:
+        """Write the current tokens to the tokens file."""
+        if not self._tokens_path or not self._refresh_token:
+            return
+        payload = {
+            "version": TOKENS_FILE_VERSION,
+            "saved_at": datetime.now(UTC).isoformat(),
+            "access_token": self._access_token,
+            "refresh_token": self._refresh_token,
+            "token_expires_at": self._token_expires_at,
+            "refresh_token_expires_at": self._refresh_token_expires_at,
+            "time_offset": self._time_offset,
+        }
+        try:
+            tokens_dir = os.path.dirname(self._tokens_path)
+            if tokens_dir:
+                os.makedirs(tokens_dir, exist_ok=True)
+            # Atomic write: write to a temp file, then replace the file
+            fd, tmp_path = tempfile.mkstemp(
+                dir=tokens_dir or ".", prefix=".mylight150_tokens_", suffix=".tmp"
+            )
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8", newline="\r\n") as f:
+                    json.dump(payload, f, indent=4)
+                os.replace(tmp_path, self._tokens_path)
+            except BaseException:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    pass
+                raise
+            _LOGGER.debug("Token saved to file")
+        except OSError as err:
+            _LOGGER.warning("Could not save the token file: %s", err)
+
+    def _load_tokens_sync(self) -> bool:
+        """Load tokens from the tokens file. Return True when usable."""
+        path = self._tokens_path
+        if not path:
+            return False
+        try:
+            with open(path, encoding="utf-8") as f:
+                payload = json.load(f)
+        except FileNotFoundError:
+            return False
+        except (OSError, ValueError) as err:
+            _LOGGER.warning("Unreadable token file, ignoring it: %s", err)
+            return False
+
+        if not isinstance(payload, dict):
+            _LOGGER.warning("Invalid token file format, ignoring it.")
+            return False
+        if payload.get("version") != TOKENS_FILE_VERSION:
+            _LOGGER.debug("Token file from another version, ignoring it.")
+            return False
+
+        refresh_token = payload.get("refresh_token")
+        access_token = payload.get("access_token")
+        if not isinstance(refresh_token, str) or not refresh_token:
+            return False
+
+        token_expires_at = self._to_seconds(payload.get("token_expires_at")) or 0.0
+        refresh_expires_at = (
+            self._to_seconds(payload.get("refresh_token_expires_at")) or 0.0
+        )
+        time_offset = self._to_seconds(payload.get("time_offset")) or 0.0
+
+        # Trust the refresh token even if its recorded expiry looks stale: the
+        # server is the only authority. A full login will handle a real rejection.
+        self._refresh_token = refresh_token
+        self._refresh_token_expires_at = max(refresh_expires_at, 1.0)
+        if (
+            isinstance(access_token, str)
+            and access_token
+            # Only restore the access token while it is still valid
+            and token_expires_at > datetime.now(UTC).timestamp() + TOKEN_EXPIRY_MARGIN
+        ):
+            self._access_token = access_token
+            self._token_expires_at = token_expires_at
+        self._time_offset = time_offset
+        return True
+
+    def _clear_tokens_sync(self) -> None:
+        """Delete the tokens file, best-effort."""
+        if not self._tokens_path:
+            return
+        try:
+            os.unlink(self._tokens_path)
+            _LOGGER.debug("Tokens file deleted")
+        except FileNotFoundError:
+            pass
+        except OSError as err:
+            _LOGGER.warning("Could not delete the tokens file: %s", err)
+
+    @staticmethod
+    def _to_seconds(value: Any) -> float | None:
+        """Return value as a finite, non-negative number of seconds, else None."""
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            return None
+        return number if 0 <= number < float("inf") else None
+
+    @staticmethod
+    def _parse_token_response(response: Response) -> dict[str, Any]:
+        """Return the /token JSON body as a dict ({} if it is not valid JSON object)."""
+        try:
+            token_data = response.json()
+        except ValueError:
+            return {}
+        return token_data if isinstance(token_data, dict) else {}
+
+    @staticmethod
+    def _new_oauth_session() -> Session:
+        """Return a throwaway session for ONE OAuth exchange (never stored)."""
+        session = Session()
+        session.headers.update({"User-Agent": USER_AGENT})
+        return session
+
     def _update_time_offset(self, response: Response) -> None:
         """Compute the offset between the local clock and the server clock."""
         date_header = response.headers.get("Date")
@@ -620,48 +804,3 @@ class Mylight150ApiClient:
                 offset,
             )
         self._time_offset = offset
-
-    # Store tokens and expirations from a token response
-    def _store_token_response(self, token_data: dict[str, Any]) -> None:
-        # Server time = local clock corrected by the measured offset
-        now_server = datetime.now(UTC).timestamp() + self._time_offset
-        not_before = self._to_seconds(token_data.get("not_before")) or now_server
-
-        self._access_token = token_data["access_token"]
-        self._token_expires_at = not_before + (
-            self._to_seconds(token_data.get("expires_in")) or DEFAULT_TOKEN_LIFETIME
-        )
-
-        refresh_token = token_data.get("refresh_token")
-        if isinstance(refresh_token, str) and refresh_token:
-            self._refresh_token = refresh_token
-        refresh_expires_in = self._to_seconds(
-            token_data.get("refresh_token_expires_in")
-        )
-        if refresh_expires_in is not None:
-            self._refresh_token_expires_at = not_before + refresh_expires_in
-
-    @staticmethod
-    def _to_seconds(value: Any) -> float | None:
-        """Return value as a finite, non-negative number of seconds, else None."""
-        try:
-            number = float(value)
-        except (TypeError, ValueError):
-            return None
-        return number if 0 <= number < float("inf") else None
-
-    @staticmethod
-    def _parse_token_response(response: Response) -> dict[str, Any]:
-        """Return the /token JSON body as a dict ({} if it is not valid JSON object)."""
-        try:
-            token_data = response.json()
-        except ValueError:
-            return {}
-        return token_data if isinstance(token_data, dict) else {}
-
-    @staticmethod
-    def _new_oauth_session() -> Session:
-        """Return a throwaway session for ONE OAuth exchange (never stored)."""
-        session = Session()
-        session.headers.update({"User-Agent": USER_AGENT})
-        return session
