@@ -219,9 +219,9 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             return data
 
         except Mylight150AuthError as err:
-            _LOGGER.warning(f"Authentication error: {err}")
+            _LOGGER.warning("Authentication error: %s", err)
         except Mylight150ApiError as err:
-            _LOGGER.warning(f"API error: {err}")
+            _LOGGER.warning("API error: %s", err)
         return {}
 
     # Load persistent data for long term persistency
@@ -229,7 +229,9 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Load persistent data from storage before the first refresh at startup."""
         await self._totals.async_load()
         _LOGGER.debug(
-            f"Persistent data loaded: last closed day {self._totals.last_closed_day_msb_energies}, last closed year {self._totals.last_closed_year_mb_energies}"
+            "Persistent data loaded: last closed day %s, last closed year %s",
+            self._totals.last_closed_day_msb_energies,
+            self._totals.last_closed_year_mb_energies
         )
 
     # Fetch installation code for API v2 usage and diagnostics
@@ -243,7 +245,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                     href = link.get("href", "")
                     code = href.rstrip("/").split("/")[-1]
                     if code:
-                        _LOGGER.debug(f"Installation code '{code}' found.")
+                        _LOGGER.debug("Installation code '%s' found.", code)
                         return code
         except (
             Mylight150AuthError,
@@ -252,7 +254,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             JSONDecodeError,
         ) as err:
             _LOGGER.warning("Error while retrieving installation code.")
-            _LOGGER.debug(f"Error while retrieving installation code: {err}")
+            _LOGGER.debug("Error while retrieving installation code: %s", err)
 
         return ""
 
@@ -270,7 +272,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             JSONDecodeError,
         ) as err:
             _LOGGER.warning("Error while retrieving pricing data.")
-            _LOGGER.debug(f"Error while retrieving pricing data: {err}")
+            _LOGGER.debug("Error while retrieving pricing data: %s", err)
             return {}
 
         if not subscriptionPrices:
@@ -290,7 +292,9 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             pricing_type_stored = self._entry.data.get(CONF_PRICING_TYPE, "")
             if pricing_type != pricing_type_stored:
                 _LOGGER.info(
-                    f"Pricing type change detected! Configuration was '{pricing_type_stored}', new pricing is '{pricing_type}'."
+                    "Pricing type change detected! Configuration was '%s', new pricing is '%s'.",
+                    pricing_type_stored,
+                    pricing_type,
                 )
                 entry_data = self._entry.data.copy()
                 entry_data[CONF_PRICING_TYPE] = pricing_type
@@ -331,7 +335,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         except (AttributeError, TypeError, HomeAssistantError) as err:
             _LOGGER.warning("Error while updating pricing type.")
-            _LOGGER.debug(f"Error while updating pricing type: {err}")
+            _LOGGER.debug("Error while updating pricing type: %s", err)
             return {}
 
         # Update schedule data
@@ -345,7 +349,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             JSONDecodeError,
         ) as err:
             _LOGGER.warning("Error while retrieving schedule data.")
-            _LOGGER.debug(f"Error while retrieving schedule data: {err}")
+            _LOGGER.debug("Error while retrieving schedule data: %s", err)
             return {}
 
         try:
@@ -353,7 +357,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug("peak/offpeak schedule loaded: %s", self.hphc_schedule)
         except (AttributeError, TypeError) as err:
             _LOGGER.warning("Error while retrieving pricing schedule.")
-            _LOGGER.debug(f"Error while retrieving pricing schedule: {err}")
+            _LOGGER.debug("Error while retrieving pricing schedule: %s", err)
 
         return parsed
 
@@ -383,7 +387,15 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             # Sunflex
             self._has_sunflex = data.get("sunflex", None) != None
             _LOGGER.debug(
-                f"Options data retrieved: MB={self._has_mb}, MSB={self._has_msb}, myBatteryWithEms={self._has_mbwe}, MSC={self._has_msc}, MSH={self._has_msh}, MSP={self._has_msp}, Encore={self._has_encore}, Sunflex={self._has_sunflex}"
+                "Options data retrieved: MB=%s, MSB=%s, myBatteryWithEms=%s, MSC=%s, MSH=%s, MSP=%s, Encore=%s, Sunflex=%s",
+                self._has_mb,
+                self._has_msb,
+                self._has_mbwe,
+                self._has_msc,
+                self._has_msh,
+                self._has_msp,
+                self._has_encore,
+                self._has_sunflex
             )
             self._options_loaded = True
 
@@ -394,7 +406,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             JSONDecodeError,
         ) as err:
             _LOGGER.warning("Error while retrieving contract options data.")
-            _LOGGER.debug(f"Error while retrieving contract options data: {err}")
+            _LOGGER.debug("Error while retrieving contract options data: %s", err)
 
         # Update equipment data if MySmartPilot is available
         self._has_evcharger = False
@@ -424,10 +436,14 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             ) as err:
                 self._options_loaded = False
                 _LOGGER.warning("Error while retrieving contract options data.")
-                _LOGGER.debug(f"Error while retrieving contract options data: {err}")
+                _LOGGER.debug("Error while retrieving contract options data: %s", err)
 
         _LOGGER.debug(
-            f"Current options detected: MB={self._has_mb}, MSB={self._has_msb}, MSP={self._has_msp}, EV Charger={self._has_evcharger}, Heat pump={self._has_heatpump}, Water Heater={self._has_waterheater}"
+            "Current options detected: MSP=%s, EV Charger=%s, Heat pump=%s, Water Heater=%s",
+            self._has_msp,
+            self._has_evcharger,
+            self._has_heatpump,
+            self._has_waterheater
         )
         return await self._async_update_options_sensors()
 
@@ -458,7 +474,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 else None,
                 CONF_MB_AUTONOMY: _safe_get(data, "stateOfCharge", default=None),
             }
-            _LOGGER.debug(f"Data parsed for MyBattery virtual battery: {parsed}")
+            _LOGGER.debug("Data parsed for MyBattery virtual battery: %s", parsed)
             return parsed
 
         except (
@@ -469,7 +485,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         ) as err:
             _LOGGER.warning("Error while retrieving MyBattery virtual battery data.")
             _LOGGER.debug(
-                f"Error while retrieving MyBattery virtual battery data: {err}"
+                f"Error while retrieving MyBattery virtual battery data: %s", err
             )
         return {}
 
@@ -494,7 +510,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             last_known = (self.data or {}).get(key, 0.0) or 0.0
             total[key] = max(new_value, last_known)
 
-        _LOGGER.debug(f"Total energies data retrieved: {total}")
+        _LOGGER.debug("Total energies data retrieved: %s", total)
         return total
 
     # Close the days that are finished and not yet counted in the MySmartBattery persistent counters
@@ -505,7 +521,8 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if last_closed is None:
             _LOGGER.debug(
-                f"First run with this version, starting from year {last_year}."
+                "First run with this version, starting from year %s.",
+                last_year
             )
             self._totals.last_closed_year_mb_energies = last_year
             await self._totals.async_save()
@@ -513,19 +530,21 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if last_closed >= last_year:
             _LOGGER.debug(
-                f"No new year to add to the persistent counters (last closed: {last_closed}, last year: {last_year})."
+                "No new year to add to the persistent counters (last closed: %s, last year: %s).",
+                last_closed,
+                last_year
             )
             return
 
         # Fetch and add the last year data to the persistent counters
         values = await self._async_get_mb_energy_year(last_year)
         if values is None:
-            _LOGGER.warning(f"Energies of {last_year} not available, will retry.")
+            _LOGGER.warning("Energies of %s not available, will retry.", last_year)
             return
         self._totals.append_values(values, ENERGY_TOTAL_MB_KEYS)
         self._totals.last_closed_year_mb_energies = last_year
         await self._totals.async_save()
-        _LOGGER.debug(f"Year {last_year} added to the persistent counters: {values}")
+        _LOGGER.debug("Year %s added to the persistent counters: %s", last_year, values)
 
     # Fetch MyBattery energy production and consumption data for a given date
     async def _async_get_mb_energy_year(self, year: int) -> dict[str, float] | None:
@@ -549,7 +568,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             parsed: dict[str, Any] = {
                 CONF_MB_ENERGY_CONSO_FROM_GRID: _safe_get(data, "total", default=None),
             }
-            _LOGGER.debug(f"Data parsed for MyBattery consumption: {parsed}")
+            _LOGGER.debug("Data parsed for MyBattery consumption: %s", parsed)
             return parsed
 
         except (
@@ -560,7 +579,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         ) as err:
             _LOGGER.warning("Error while retrieving MyBattery virtual battery data.")
             _LOGGER.debug(
-                f"Error while retrieving MyBattery virtual battery data: {err}"
+                "Error while retrieving MyBattery virtual battery data: %s", err
             )
         return None
 
@@ -580,7 +599,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                     data, "performances", "discharge", default=None
                 ),
             }
-            _LOGGER.debug(f"Data parsed for MyBattery injection: {parsed}")
+            _LOGGER.debug("Data parsed for MyBattery injection: %s", parsed)
             return parsed
 
         except (
@@ -591,7 +610,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         ) as err:
             _LOGGER.warning("Error while retrieving MyBattery virtual battery data.")
             _LOGGER.debug(
-                f"Error while retrieving MyBattery virtual battery data: {err}"
+                "Error while retrieving MyBattery virtual battery data: %s", err
             )
         return None
 
@@ -620,7 +639,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             JSONDecodeError,
         ) as err:
             _LOGGER.warning("Error while retrieving home data.")
-            _LOGGER.debug(f"Error while retrieving home data: {err}")
+            _LOGGER.debug("Error while retrieving home data: %s", err)
         return {}
 
     # Fetch instant data for MSB virtual battery
@@ -658,7 +677,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "Error while retrieving MySmartBattery virtual battery data."
             )
             _LOGGER.debug(
-                f"Error while retrieving MySmartBattery virtual battery data: {err}"
+                "Error while retrieving MySmartBattery virtual battery data: %s", err
             )
         return {}
 
@@ -680,7 +699,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             last_known = (self.data or {}).get(key, 0.0) or 0.0
             total[key] = max(new_value, last_known)
 
-        _LOGGER.debug(f"Total energies data retrieved: {total}")
+        _LOGGER.debug("Total energies data retrieved: %s", total)
         return total
 
     # Close the days that are finished and not yet counted in the MySmartBattery persistent counters
@@ -763,7 +782,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             JSONDecodeError,
         ) as err:
             _LOGGER.warning("Error while retrieving energy production data.")
-            _LOGGER.debug(f"Error while retrieving energy production data: {err}")
+            _LOGGER.debug("Error while retrieving energy production data: %s", err)
             return None
 
     # Fetch MySmartBattery energy consumption data for a given date and number of days
@@ -819,7 +838,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             JSONDecodeError,
         ) as err:
             _LOGGER.warning("Error while retrieving energy consumption data.")
-            _LOGGER.debug(f"Error while retrieving energy consumption data: {err}")
+            _LOGGER.debug("Error while retrieving energy consumption data: %s", err)
             return None
 
     # Fetch instant data of all equipments (evCharger, waterHeater, heatPump)
@@ -896,7 +915,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if equipment_type and (
                     equipment_type == "waterHeater" or equipment_type == "heatPump"
                 ):
-                    _LOGGER.debug(f"Processing {equipment_type} equipment...")
+                    _LOGGER.debug("Processing %s equipment...", equipment_type)
                     current_mode = equipment.get("currentMode")
                     if current_mode:
                         parsed.update({f"{equipment_type}_mode": current_mode})
@@ -911,7 +930,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             JSONDecodeError,
         ) as err:
             _LOGGER.warning("Error while retrieving equipments.")
-            _LOGGER.debug(f"Error while retrieving equipments: {err}")
+            _LOGGER.debug("Error while retrieving equipments: %s", err)
             return {}
 
     # Update money-pot data
@@ -943,7 +962,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             JSONDecodeError,
         ) as err:
             _LOGGER.warning("Error while retrieving money-pot data.")
-            _LOGGER.debug(f"Error while retrieving money-pot data: {err}")
+            _LOGGER.debug("Error while retrieving money-pot data: %s", err)
 
         return {}
 

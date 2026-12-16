@@ -556,7 +556,9 @@ async def async_setup_entry(
         )
         if entity_id:
             _LOGGER.debug(
-                f"Removing sensor {entity_id} (option {desc.required_options} not active)"
+                "Removing sensor %s (option %s not active)",
+                entity_id,
+                desc.required_options,
             )
             registry.async_remove(entity_id)
 
