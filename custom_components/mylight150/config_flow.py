@@ -256,7 +256,7 @@ class Mylight150OptionsFlowHandler(OptionsFlow):
 
 def _tokens_path(hass, entry: ConfigEntry) -> str:
     """Return the per-entry tokens path inside the HA config directory."""
-    return hass.config.path(".storage/mylight150_tokens")
+    return hass.config.path(".storage/mylight150_tokens_%s", entry.entry_id)
 
 
 async def _async_clear_token(hass, entry: ConfigEntry) -> None:
