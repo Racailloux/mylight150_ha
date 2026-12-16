@@ -169,16 +169,29 @@ async def _async_fetch_diagnostic_endpoints(
     coordinator: Mylight150Coordinator,
 ) -> dict[str, Any]:
     """Call each endpoint in DIAGNOSTIC_ENDPOINTS and return the results."""
-    code = coordinator.installation_code or "unknown"
     results: dict[str, Any] = {}
+
+    # Retrieve installation code from/for /v2 endpoint
+    installation_code = "unknown"
+    try:
+        v2_data = await coordinator.api.async_call_api("/v2")
+        # Searching for "installation" link
+        for link in v2_data.get("links", []):
+            if link.get("rel") == "installation":
+                href = link.get("href", "")
+                installation_code = href.rstrip("/").split("/")[-1]
+                if installation_code:
+                    _LOGGER.debug("Installation code '%s' found.", installation_code)
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.debug("Error while retrieving installation code: %s", err)
 
     for key, endpoint in DIAGNOSTIC_ENDPOINTS:
         # Replace the {code} placeholder with the actual installation code
         if endpoint.find("{code}") != -1:
-            if code == "unknown":
+            if installation_code == "unknown":
                 results[key] = {"error": "Installation code not available"}
                 continue
-            endpoint = endpoint.replace("{code}", code)
+            endpoint = endpoint.replace("{code}", installation_code)
         # Replace the {last_year} and {current_year} placeholders with actual years
         if endpoint.find("{last_year}") != -1:
             endpoint = endpoint.replace("{last_year}", str(dt_util.now().year - 1))

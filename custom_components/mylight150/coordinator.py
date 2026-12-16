@@ -86,8 +86,6 @@ ENERGY_TOTAL_MSB_KEYS: tuple[str, ...] = (
 )
 # Maximum day to try to retrieve after a long outage.
 MAX_CATCHUP_DAYS = 14
-# Maximum number of attempts to retrieve the installation code from /v2 endpoint.
-MAX_INSTALLATION_CODE_ATTEMPTS = 3
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -105,8 +103,6 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._hass = hass
         self._entry = entry
         self.api = api
-        self.installation_code: str | None = None
-        self._installation_code_attempts: int = 0
         self._last_refresh_date: date | None = None
         # Long term persistency: cumulative counters + closed periods bookkeeping
         self._totals = PersistentTotals(hass)
@@ -139,14 +135,6 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Cyclic refresh every N minutes from config."""
         _LOGGER.info("Coordinator starts retrieving data")
         try:
-            # Fetch installation code if not already done > Only needed for historical users
-            if (
-                not self.installation_code
-                and self._installation_code_attempts < MAX_INSTALLATION_CODE_ATTEMPTS
-            ):
-                self._installation_code_attempts += 1
-                self.installation_code = await self._async_update_installation_code()
-
             # Determines if this is the first refresh of the day to update pricing data and persistency
             is_first_refresh_of_day = (
                 self._last_refresh_date is None
@@ -235,30 +223,6 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             self._totals.last_closed_day_msb_energies,
             self._totals.last_closed_year_mb_energies,
         )
-
-    # Fetch installation code for API v2 usage and diagnostics
-    async def _async_update_installation_code(self) -> str:
-        """Fetch installation code from /v2 endpoint."""
-        try:
-            v2_data = await self.api.async_call_api("/v2")
-            # Searching for "installation" link
-            for link in v2_data.get("links", []):
-                if link.get("rel") == "installation":
-                    href = link.get("href", "")
-                    code = href.rstrip("/").split("/")[-1]
-                    if code:
-                        _LOGGER.debug("Installation code '%s' found.", code)
-                        return code
-        except (
-            Mylight150AuthError,
-            Mylight150ApiError,
-            RequestException,
-            JSONDecodeError,
-        ) as err:
-            _LOGGER.warning("Error while retrieving installation code.")
-            _LOGGER.debug("Error while retrieving installation code: %s", err)
-
-        return ""
 
     # Update pricing type, values and schedule in persistent data and config entry
     async def _async_update_pricing_data(self) -> dict[str, Any]:
