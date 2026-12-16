@@ -222,6 +222,8 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.warning("Authentication error: %s", err)
         except Mylight150ApiError as err:
             _LOGGER.warning("API error: %s", err)
+        except RequestException as err:
+            _LOGGER.warning("Request error: %s", err)
         return {}
 
     # Load persistent data for long term persistency
@@ -350,7 +352,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         ) as err:
             _LOGGER.warning("Error while retrieving schedule data.")
             _LOGGER.debug("Error while retrieving schedule data: %s", err)
-            return {}
+            return parsed
 
         try:
             self.hphc_schedule = data.get("breakdown", [])
@@ -409,15 +411,15 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.debug("Error while retrieving contract options data: %s", err)
 
         # Update equipment data if MySmartPilot is available
-        self._has_evcharger = False
-        self._has_heatpump = False
-        self._has_waterheater = False
-
         if self._has_msp:
             _LOGGER.debug("MySmartPilot is available for this installation.")
             try:
                 data = await self.api.async_call_api("/v3/equipments")
                 equipments = data.get("equipments", [])
+
+                self._has_evcharger = False
+                self._has_heatpump = False
+                self._has_waterheater = False
 
                 for equipment in equipments:
                     equipment_type = equipment.get("equipmentType")
