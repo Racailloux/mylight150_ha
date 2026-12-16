@@ -49,9 +49,6 @@ Pour ajouter l'intégration, allez dans **Paramètres ➤ Appareils et services 
 | `Username`              | `string` | –       | Nom d'utilisateur associé à votre compte mylight150.                                                                                                      |
 | `Password`              | `string` | –       | Mot de passe de votre compte mylight150.                                                                                                                  |
 | `Update Interval`       | `int`    | `10`    | Fréquence (min) de récupération des données depuis MyLight.<br>Min. autorisé : 10 mins.<br>\* _Peut être modifié ultérieurement via le menu CONFIGURER._  |
-| `Scan at startup`       | `bool`   | `True`  | Permet d'effectuer une mise à jour complète des données à chaque redémarrage de Home Assistant.                                                           |
-| `Peak hours pricing`    | `float`   | `0.23` | Tarif de base ou tarif des heures pleines, si un tarif heures pleines/heures creuses est détecté.                                                         |
-| `Offpeak hours pricing` | `float`   | `0.14` | Tarif des heures creuses, si un tarif heures pleines/heures creuses est détecté.                                                                          |
 
 
 ## Options
@@ -61,9 +58,6 @@ Vous trouverez les options de configuration sous **Paramètres ➤ Appareils et 
 | Nom                     | Type      | Défaut  | Description                                                                                                                                                 |
 | ----------------------- | --------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Update Interval`       | `int`     | `10`    | Fréquence (min) pour récupérer les données depuis MyLight.<br>Le minimum autorisé est 10 minutes.<br>* _Modifiable ultérieurement via le menu CONFIGURER._  |
-| `Scan at startup`       | `bool`    | `True`  | Permet d'effectuer une mise à jour complète des données à chaque redémarrage de Home Assistant.                                                             |
-| `Peak hours pricing`    | `float`   | `0.23`  | Tarif de base ou tarif des heures pleines, si un tarif heures pleines/heures creuses est détecté.                                                           |
-| `Offpeak hours pricing` | `float`   | `0.14`  | Tarif des heures creuses, si un tarif heures pleines/heures creuses est détecté.                                                                            |
 
 
 ## Entités fournies
@@ -78,9 +72,14 @@ Vous trouverez les options de configuration sous **Paramètres ➤ Appareils et 
 | `sensor.mylight150_option_waterheater`             | Option pilotage ballon d'eau chaude                                                   |   -   | `binary`           |
 | `sensor.mylight150_option_option_heatpump`         | Option pilotage pompe à chaleur                                                       |   -   | `binary`           |
 | `sensor.mylight150_option_evcharger`               | Option pilotage borne de recharge                                                     |   -   | `binary`           |
+| `sensor.mylight150_option_encore`                  | Option de batterie physique ENCORE                                                    |   -   | `binary`           |
+| `sensor.mylight150_option_sunflex`                 | Option de pilotage de la production solaire SUNFLEX                                   |   -   | `binary`           |
 | | | | |
 | `sensor.mylight150_pricing_mode`                   | Mode tarifaire actuel, selon le contrat.                                              |  -    | `text`             |
-| `sensor.mylight150_current_pricing`                | Valeur tarifaire actuelle. Les tarifs doivent être configurés.                        | €/kWh | `measurement`      |
+| `sensor.mylight150_current_pricing`                | Valeur tarifaire actuelle.                                                            | €/kWh | `measurement`      |
+| `sensor.mylight150_pricing_base`                   | Valeur tarifaire pour la tarification BASE                                            | €/kWh | `measurement`      |
+| `sensor.mylight150_pricing_peak`                   | Valeur tarifaire Heures Pleines pour la tarification HP/HC                            | €/kWh | `measurement`      |
+| `sensor.mylight150_pricing_offpeak`                | Valeur tarifaire Heures Creuses pour la tarification HP/HC                            | €/kWh | `measurement`      |
 
 ### Capteurs MySmartBattery
 

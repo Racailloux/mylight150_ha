@@ -46,9 +46,6 @@ To add the integration, go to **Settings ➤ Devices & Services ➤ Integrations
 | `Username`              | `string` | –       | The username associated with your mylight150 account.                                                                                             |
 | `Password`              | `string` | –       | The password for your mylight150 account.                                                                                                         |
 | `Update Interval`       | `int`    | `10`    | Frequency (in minutes) to fetch status data from MyLight.<br>Minimum allowed is 10 minutes.<br>\* _Can be updated later via the CONFIGURE menu._  |
-| `Scan at startup`       | `bool`   | `True`  | Allow to do a full data update at every restart of Home Assistant._                                                                               |
-| `Peak hours pricing`    | `float`   | `0.23` | Base pricing, or peak hours pricing, if Peak/OffPeak pricing is detected._                                                                        |
-| `Offpeak hours pricing` | `float`   | `0.14` | Offpeak hours pricing, if Peak/OffPeak pricing is detected._                                                                                      |
 
 
 ## Options
@@ -58,9 +55,6 @@ Find configuration options under **Settings ➤ Devices & Services ➤ Integrati
 | Name                    | Type      | Default | Description                                                                                                                                       |
 | ----------------------- | --------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Update Interval`       | `int`     | `10`    | Frequency (in minutes) to fetch status data from MyLight.<br>Minimum allowed is 10 minutes.<br>\* _Can be updated later via the CONFIGURE menu._  |
-| `Scan at startup`       | `bool`    | `True`  | Allow to do a full data update at every restart of Home Assistant._                                                                               |
-| `Peak hours pricing`    | `float`   | `0.23`  | Base pricing, or peak hours pricing, if Peak/OffPeak pricing is detected._                                                                        |
-| `Offpeak hours pricing` | `float`   | `0.14`  | Offpeak hours pricing, if Peak/OffPeak pricing is detected._                                                                                      |
 
 
 ## Provided Entities
@@ -75,9 +69,14 @@ Find configuration options under **Settings ➤ Devices & Services ➤ Integrati
 | `sensor.mylight150_option_waterheater`             | Water heater piloted option                                                           |   -  | `binary`           |
 | `sensor.mylight150_option_option_heatpump`         | Heat pump piloted option                                                              |   -  | `binary`           |
 | `sensor.mylight150_option_evcharger`               | EV Charger piloted option                                                             |   -  | `binary`           |
+| `sensor.mylight150_option_encore`                  | ENCORE physical battery option                                                        |   -  | `binary`           |
+| `sensor.mylight150_option_sunflex`                 | SUNFLEX solar production management option                                            |   -  | `binary`           |
 | | | | |
 | `sensor.mylight150_pricing_mode`                   | Current pricing mode, depending on the contract.                                      |  -   | `text`             |
-| `sensor.mylight150_current_pricing`                | Current pricing value. Pricing needs to be configured.                                | €/kWh| `measurement`      |
+| `sensor.mylight150_current_pricing`                | Current pricing value.                                                                | €/kWh| `measurement`      |
+| `sensor.mylight150_pricing_base`                   | Pricing value for BASE tariff                                                         | €/kWh| `measurement`      |
+| `sensor.mylight150_pricing_peak`                   | Peak Hours pricing value for HP/HC tariff                                             | €/kWh| `measurement`      |
+| `sensor.mylight150_pricing_offpeak`                | Off-peak Hours pricing value for HP/HC tariff                                         | €/kWh| `measurement`      |
 
 ### MySmartBattery sensors
 
