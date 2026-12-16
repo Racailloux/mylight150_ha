@@ -31,16 +31,6 @@ from .utils.api import Mylight150ApiClient, Mylight150ApiError, Mylight150AuthEr
 _LOGGER = logging.getLogger(__name__)
 
 
-# Numeric selector for pricing inputs
-_PRICING_SELECTOR = NumberSelectorConfig(
-    min=0.0,
-    max=200.0,
-    step=0.01,
-    unit_of_measurement="c€/kWh",
-    mode=NumberSelectorMode.BOX,
-)
-
-
 async def _validate_credentials(
     hass, username: str, password: str
 ) -> tuple[str | None, str]:
