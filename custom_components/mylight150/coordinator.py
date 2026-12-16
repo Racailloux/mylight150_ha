@@ -403,6 +403,11 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                 self._options_loaded = False
                 _LOGGER.warning("Error while retrieving contract options data.")
                 _LOGGER.debug("Error while retrieving contract options data: %s", err)
+        else:
+            # If MySmartPilot is not available, reset equipment options
+            self._has_evcharger = False
+            self._has_heatpump = False
+            self._has_waterheater = False
 
         _LOGGER.debug(
             "Current options detected: MSP=%s, EV Charger=%s, Heat pump=%s, Water Heater=%s",
