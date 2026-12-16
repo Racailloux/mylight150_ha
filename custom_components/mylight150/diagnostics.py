@@ -8,6 +8,7 @@ from typing import Any
 from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from .const import CONF_PASSWORD, CONF_USERNAME, DOMAIN
 from .coordinator import Mylight150Coordinator
@@ -49,11 +50,11 @@ DIAGNOSTIC_ENDPOINTS: list[tuple[str, str]] = [
     ### MB (MyBattery)
     ("v3_mb_dso", "/v3/mb/dso"),
     ("v3_mb_dso_consumption", "/v3/mb/dso/consumption"),
-    ("v3_mb_dso_consumption_history_2025", "/v3/mb/dso/consumption/history?year=2025"),
-    ("v3_mb_dso_consumption_history_2026", "/v3/mb/dso/consumption/history?year=2026"),
+    ("v3_mb_dso_consumption_history_last_year", "/v3/mb/dso/consumption/history?year={last_year}"),
+    ("v3_mb_dso_consumption_history_current_year", "/v3/mb/dso/consumption/history?year={current_year}"),
     ("v3_mb_dso_injection", "/v3/mb/dso/injection"),
-    ("v3_mb_dso_injection_history_2025", "/v3/mb/dso/injection/history?year=2025"),
-    ("v3_mb_dso_injection_history_2026", "/v3/mb/dso/injection/history?year=2026"),
+    ("v3_mb_dso_injection_history_last_year", "/v3/mb/dso/injection/history?year={last_year}"),
+    ("v3_mb_dso_injection_history_current_year", "/v3/mb/dso/injection/history?year={current_year}"),
     ### MSB (MySmartBattery)
     ("v3_msb_legacy", "/v3/msb/legacy"),
     ("v3_virtual-battery_state", "/v3/virtual-battery/state"),
@@ -166,8 +167,14 @@ async def _async_fetch_diagnostic_endpoints(
                 results[key] = {"error": "Installation code not available"}
                 continue
             endpoint = endpoint.replace("{code}", code)
+        # Replace the {last_year} and {current_year} placeholders with actual years
+        if endpoint.find("{last_year}") != -1:
+            endpoint = endpoint.replace("{last_year}", str(dt_util.now().year - 1))
+        if endpoint.find("{current_year}") != -1:
+            endpoint = endpoint.replace("{current_year}", str(dt_util.now().year))  
+
         try:
-            results[key] = await coordinator._api.async_call_api(endpoint)
+            results[key] = await coordinator.api.async_call_api(endpoint)
         except Exception as err:  # noqa: BLE001
             results[key] = {"error": str(err)}
             _LOGGER.debug("Error on requesting: %s", async_redact_data(err, TO_REDACT))

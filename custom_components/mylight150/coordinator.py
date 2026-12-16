@@ -104,7 +104,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
     ) -> None:
         self._hass = hass
         self._entry = entry
-        self._api = api
+        self.api = api
         self.installation_code: str | None = None
         self._installation_code_attempts: int = 0
         self._last_refresh_date: date | None = None
@@ -238,7 +238,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_installation_code(self) -> str:
         """Fetch installation code from /v2 endpoint."""
         try:
-            v2_data = await self._api.async_call_api("/v2")
+            v2_data = await self.api.async_call_api("/v2")
             # Searching for "installation" link
             for link in v2_data.get("links", []):
                 if link.get("rel") == "installation":
@@ -263,7 +263,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Fetch pricing type and schedule to update persistent data."""
         _LOGGER.debug("Updating pricing data...")
         try:
-            data = await self._api.async_call_api("/v3/contract")
+            data = await self.api.async_call_api("/v3/contract")
             subscriptionPrices = _safe_get(data, "subscriptionPrices", default={})
         except (
             Mylight150AuthError,
@@ -341,7 +341,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Update schedule data
         _LOGGER.debug("Updating schedule data...")
         try:
-            data = await self._api.async_call_api("/v3/contract/energy-schedule")
+            data = await self.api.async_call_api("/v3/contract/energy-schedule")
         except (
             Mylight150AuthError,
             Mylight150ApiError,
@@ -368,7 +368,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._options_loaded = False
 
         try:
-            data = await self._api.async_call_api("/v3/contract/options")
+            data = await self.api.async_call_api("/v3/contract/options")
 
             # MyBattery
             self._has_mb = data.get("mb", None) != None
@@ -416,7 +416,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._has_msp:
             _LOGGER.debug("MySmartPilot is available for this installation.")
             try:
-                data = await self._api.async_call_api("/v3/equipments")
+                data = await self.api.async_call_api("/v3/equipments")
                 equipments = data.get("equipments", [])
 
                 for equipment in equipments:
@@ -465,7 +465,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_mb_vbattery_data(self) -> dict[str, Any]:
         """Fetch instant data from /v3/mb/dso endpoint."""
         try:
-            data = await self._api.async_call_api("/v3/mb/dso")
+            data = await self.api.async_call_api("/v3/mb/dso")
 
             lastUpdate = _safe_get(data, "lastUpdatedAt", default=None)
             parsed: dict[str, Any] = {
@@ -560,7 +560,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_get_mb_consumption_data(self, year: int) -> dict[str, Any] | None:
         """Fetch all energy data from /v3/mb/dso/consumption/history endpoints."""
         try:
-            data = await self._api.async_call_api(
+            data = await self.api.async_call_api(
                 f"/v3/mb/dso/consumption/history?year={year}"
             )
 
@@ -586,7 +586,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_get_mb_injection_data(self, year: int) -> dict[str, Any] | None:
         """Fetch all energy data from /v3/mb/dso/injection/history endpoints."""
         try:
-            data = await self._api.async_call_api(
+            data = await self.api.async_call_api(
                 f"/v3/mb/dso/injection/history?year={year}"
             )
 
@@ -617,7 +617,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_msb_measures_data(self) -> dict[str, Any]:
         """Fetch instant powers (kW) data from /v3/measures endpoint."""
         try:
-            data = await self._api.async_call_api("/v3/measures")
+            data = await self.api.async_call_api("/v3/measures")
 
             parsed: dict[str, Any] = {
                 "solar_production": _safe_get(
@@ -645,7 +645,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_msb_vbattery_data(self) -> dict[str, Any]:
         """Fetch instant data from /v3/virtual-battery/state endpoint."""
         try:
-            data = await self._api.async_call_api("/v3/virtual-battery/state")
+            data = await self.api.async_call_api("/v3/virtual-battery/state")
 
             parsed: dict[str, Any] = {
                 "msb_state": _safe_get(data, "status", "state", default="unknown"),
@@ -765,7 +765,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             return 0.0
 
         try:
-            data = await self._api.async_call_api(endpoint)
+            data = await self.api.async_call_api(endpoint)
             breakdown = data.get("breakdown", {})
 
             return {
@@ -799,7 +799,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             return 0.0
 
         try:
-            data = await self._api.async_call_api(endpoint)
+            data = await self.api.async_call_api(endpoint)
             breakdown = data.get("breakdown", {})
 
             parsed: dict[str, Any] = {
@@ -845,7 +845,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Fetch equipment data from /v3/equipments endpoint."""
         _LOGGER.debug("Fetching equipment data from API endpoint...")
         try:
-            data = await self._api.async_call_api("/v3/equipments")
+            data = await self.api.async_call_api("/v3/equipments")
             equipments = data.get("equipments", [])
 
             # Initialize equipment data for all known types (evCharger, waterHeater, heatPump)
@@ -937,7 +937,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         """Fetch instant data from /v3/money-pot endpoint."""
 
         try:
-            data = await self._api.async_call_api("/v3/money-pot")
+            data = await self.api.async_call_api("/v3/money-pot")
 
             parsed: dict[str, Any] = {
                 CONF_MONEY_POT: _safe_get(data, "profit", "totalProfit", default=0.0),
