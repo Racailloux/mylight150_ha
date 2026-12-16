@@ -138,7 +138,7 @@ async def async_get_config_entry_diagnostics(
     )
     data.update(
         {
-            "last_data": coordinator.data
+            "last_data": async_redact_data(coordinator.data, TO_REDACT)
             if coordinator.data
             else {"error": "No data available"},
         }
@@ -159,14 +159,18 @@ async def _async_fetch_diagnostic_endpoints(
     code = coordinator.installation_code or "unknown"
     results: dict[str, Any] = {}
 
-    for key, endpoint_template in DIAGNOSTIC_ENDPOINTS:
+    for key, endpoint in DIAGNOSTIC_ENDPOINTS:
         # Replace the {code} placeholder with the actual installation code
-        endpoint = endpoint_template.replace("{code}", code)
+        if endpoint.find("{code}") != -1:
+            if code == "unknown":
+                results[key] = {"error": "Installation code not available"}
+                continue
+            endpoint = endpoint.replace("{code}", code)
         try:
             results[key] = await coordinator._api.async_call_api(endpoint)
         except Exception as err:  # noqa: BLE001
             results[key] = {"error": str(err)}
-            _LOGGER.debug("Error on requesting: %s", err)
+            _LOGGER.debug("Error on requesting: %s", async_redact_data(err, TO_REDACT))
 
     results = async_redact_data(results, TO_REDACT)
     return results
