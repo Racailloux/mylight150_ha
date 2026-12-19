@@ -11,5 +11,6 @@
   "issue_tracker": "https://github.com/Racailloux/mylight150_ha/issues",
   "loggers": ["mylight150"],
   "requirements": [],
+  "single_config_entry": true,
   "version": "1.2.0"
 }
