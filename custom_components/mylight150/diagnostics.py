@@ -174,7 +174,10 @@ async def _async_fetch_diagnostic_endpoints(
             results[key] = await coordinator.api.async_call_api(endpoint)
         except Exception as err:  # noqa: BLE001
             results[key] = {"error": str(err)}
-            _LOGGER.debug("Error on requesting: %s", async_redact_data(err, TO_REDACT))
+            message = str(err)
+            if code := _extract_installation_code(results):
+                message = _redact_text(message, code)
+            _LOGGER.debug("Error on requesting %s: %s", key, message)
 
     results = async_redact_data(results, TO_REDACT)
 
