@@ -76,7 +76,7 @@ from .const import (
     EVCHARGER_STATE,
 )
 from .coordinator import Mylight150Coordinator
-from .entity import build_device_info, build_modeled_device_info
+from .entity import build_device_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -530,9 +530,9 @@ def _build_device_info(coordinator: Mylight150Coordinator) -> DeviceInfo:
         _has_mb = data.get(CONF_OPTION_MB)
 
         if _has_msb:
-            return build_modeled_device_info("MySmartBattery")
+            return build_device_info("MySmartBattery")
         elif _has_mb:
-            return build_modeled_device_info("MyBattery")
+            return build_device_info("MyBattery")
     return build_device_info()
 
 
