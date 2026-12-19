@@ -24,6 +24,7 @@ Energy board can be feed by all informations from sensors.
 There are two ways this integration can be installed into [Home Assistant](https://www.home-assistant.io).
 
 The easiest and recommended way is to install the integration using the [Marketplace](https://www.home-assistant.io/integrations/marketplace/), which makes future updates easy to track and install.
+
 [![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)][marketplace]
 
 Alternatively, installation can be done manually by copying the files in this repository into the `custom_components` directory in the Home Assistant configuration directory:
@@ -31,7 +32,7 @@ Alternatively, installation can be done manually by copying the files in this re
 1. Open the configuration directory of your Home Assistant installation.
 2. If you do not have a `custom_components` directory, create it.
 3. In the `custom_components` directory, create a new directory called `mylight150`.
-4. Copy all files from the `custom_components/mylight150_ha/` directory in this repository into the `mylight150` directory.
+4. Copy all files from the `custom_components/mylight150/` directory in this repository into the `mylight150` directory.
 5. Restart Home Assistant.
 6. Add the integration to Home Assistant (see **Configuration**).
 
