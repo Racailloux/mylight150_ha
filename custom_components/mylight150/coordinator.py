@@ -439,7 +439,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         total: dict[str, Any] = {}
         for key in ENERGY_TOTAL_MB_KEYS:
-            new_value = _safe_get(self._totals, key) + _safe_get(
+            new_value = self._totals.get(key) + _safe_get(
                 yearly_values, key, default=0.0
             )
             # The API sometimes lowers a value: never display a decrease
