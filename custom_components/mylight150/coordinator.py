@@ -141,7 +141,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
     # Cyclic refresh every N minutes from configflow
     async def _async_update_data(self) -> dict[str, Any]:
         """Cyclic refresh every N minutes from config."""
-        _LOGGER.info("Coordinator starts retrieving data")
+        _LOGGER.debug("Starts retrieving data...")
 
         # Determines if this is the first refresh of the day to update pricing data and persistency
         is_first_refresh_of_day = (
@@ -153,7 +153,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         # Updates to be done only at first refresh of the day
         if is_first_refresh_of_day:
-            _LOGGER.info(
+            _LOGGER.debug(
                 "First refresh of the day detected. Updating non frequent data."
             )
             # Update pricing type and schedule in persistent data and config entry
