@@ -26,6 +26,7 @@ Il existe deux méthodes pour installer cette intégration dans [Home Assistant]
 
 ### Méthode recommandée : Via le Marketplace
 La méthode la plus simple et recommandée est d'utiliser le [Marketplace](https://www.home-assistant.io/integrations/marketplace/)), qui facilite le suivi et l'installation des mises à jour futures.
+
 [![Ouvre votre instance de Home Assistant et ouvre la page de l'intégration dans le Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)][marketplace]
 
 ### Méthode manuelle
@@ -34,7 +35,7 @@ Sinon, vous pouvez installer manuellement l'intégration en copiant les fichiers
 1. Ouvrez le répertoire de configuration de votre installation **Home Assistant**.
 2. Si vous n'avez pas de répertoire `custom_components`, créez-le.
 3. Dans le répertoire `custom_components`, créez un nouveau répertoire nommé `mylight150`.
-4. Copiez tous les fichiers du répertoire `custom_components/mylight150_ha/` de ce dépôt dans le répertoire `mylight150`.
+4. Copiez tous les fichiers du répertoire `custom_components/mylight150/` de ce dépôt dans le répertoire `mylight150`.
 5. Redémarrez Home Assistant.
 6. Ajoutez l'intégration à Home Assistant (voir **Configuration**).
 
