@@ -10,6 +10,7 @@
     "error": {
       "invalid_credentials": "Credenciales no válidas.",
       "invalid_username": "Nombre de usuario no válido.",
+      "cannot_connect": "No se puede conectar con el servidor de mylight150, inténtelo más tarde.",
       "unexpected": "Error inesperado al comunicarse con el servidor de mylight150.",
       "user_already_configured": "La cuenta ya ha sido configurada."
     },

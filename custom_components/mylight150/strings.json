@@ -10,6 +10,7 @@
     "error": {
       "invalid_credentials": "Invalid credentials.",
       "invalid_username": "Invalid username.",
+      "cannot_connect": "Cannot reach the mylight150 server, try again later.",
       "unexpected": "Unexpected error communicating with mylight150 server.",
       "user_already_configured": "Account has already been configured."
     },
