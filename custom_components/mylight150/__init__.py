@@ -90,12 +90,6 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     _LOGGER.debug("Tokens removed for entry %s", entry.entry_id)
 
 
-async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Called when any option changed (refresh delay time, etc.)"""
-    _LOGGER.debug("Modified options, reloading integration.")
-    await hass.config_entries.async_reload(entry.entry_id)
-
-
 async def _async_cleanup_orphan_devices(
     hass: HomeAssistant, entry: ConfigEntry, valid_identifiers: str | None
 ) -> None:
