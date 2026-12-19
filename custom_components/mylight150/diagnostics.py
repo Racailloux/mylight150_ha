@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 
-from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.components.diagnostics import REDACTED, async_redact_data
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
@@ -176,4 +177,33 @@ async def _async_fetch_diagnostic_endpoints(
             _LOGGER.debug("Error on requesting: %s", async_redact_data(err, TO_REDACT))
 
     results = async_redact_data(results, TO_REDACT)
+
+    # Hide the installation code (still needed by the API, only masked here)
+    if code := _extract_installation_code(results):
+        results = _redact_text(results, code)
     return results
+
+
+def _extract_installation_code(endpoints: dict[str, Any]) -> str | None:
+    """Find the installation code in the rel=installation link of /v2."""
+    v2 = endpoints.get("v2")
+    links = v2.get("links") if isinstance(v2, dict) else None
+    if not isinstance(links, list):
+        return None
+    for link in links:
+        if isinstance(link, dict) and link.get("rel") == "installation":
+            match = re.search(r"/installations/([^/?#]+)$", str(link.get("href", "")))
+            if match:
+                return match.group(1)
+    return None
+
+
+def _redact_text(obj: Any, text: str) -> Any:
+    """Recursively replace `text` by REDACTED in all strings (keys and values)."""
+    if isinstance(obj, str):
+        return obj.replace(text, REDACTED)
+    if isinstance(obj, dict):
+        return {_redact_text(k, text): _redact_text(v, text) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_redact_text(v, text) for v in obj]
+    return obj
