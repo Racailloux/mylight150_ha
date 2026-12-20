@@ -326,7 +326,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
     def _load_schedule(self, schedule: dict[str, Any]) -> None:
         """Store seasons (in case of error) and default periods."""
         seasons: list[tuple[date, date, list[dict]]] = []
-        for season in schedule.get("seasons", []):
+        for season in schedule.get("seasons") or []:
             periods = season.get("periods")
             if not periods:
                 continue
@@ -337,7 +337,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
                     periods,
                 )
             )
-        default_periods = schedule.get("periods", [])
+        default_periods = schedule.get("periods") or []
         if not seasons and not default_periods:
             raise ValueError("no period found in schedule")
 
@@ -399,7 +399,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
             if data is None:
                 self._options_loaded = False
             else:
-                equipments = data.get("equipments", [])
+                equipments = data.get("equipments") or []
 
                 self._has_evcharger = False
                 self._has_heatpump = False
@@ -689,7 +689,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         def _dest(breakdown: dict, type_name: str) -> float:
             """Extract energy value from production destination list."""
-            for item in breakdown.get("destination", []):
+            for item in breakdown.get("destination") or []:
                 if item.get("type") == type_name:
                     return _safe_get(item, "measure", "energy", default=0.0)
             return 0.0
@@ -698,10 +698,10 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         if data is None:
             return None
 
-        breakdown = data.get("breakdown", {})
+        breakdown = data.get("breakdown") or {}
 
         return {
-            CONF_ENERGY_PROD_FROM_SOLAR: breakdown.get("total", 0.0),
+            CONF_ENERGY_PROD_FROM_SOLAR: breakdown.get("total") or 0.0,
             CONF_ENERGY_PROD_TO_MSB: _dest(breakdown, "virtualBattery"),
             CONF_ENERGY_PROD_TO_GRID: _dest(breakdown, "injection"),
         }
@@ -724,7 +724,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         if data is None:
             return None
 
-        breakdown = data.get("breakdown", {})
+        breakdown = data.get("breakdown") or {}
 
         parsed: dict[str, Any] = {
             CONF_ENERGY_CONSUMPTION: _safe_get(
@@ -758,7 +758,7 @@ class Mylight150Coordinator(DataUpdateCoordinator[dict[str, Any]]):
         if data is None:
             return {}
 
-        equipments = data.get("equipments", [])
+        equipments = data.get("equipments") or []
 
         # Initialize equipment data for all known types (evCharger, waterHeater, heatPump)
         parsed: dict[str, Any] = {
